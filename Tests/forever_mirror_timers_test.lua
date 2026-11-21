@@ -43,6 +43,10 @@ do
   ok(r.endTime == 130 and r.startTime == 70, "paused (scale 0): frozen at the same fill")
   MT.Record(r, "BREATH", 30000, 60000, 10, 100)
   ok(math.abs(r.endTime - 103) < 1e-9 and math.abs((r.endTime - r.startTime) - 6) < 1e-9, "refilling breath: the fill follows value / max at its rate")
+  ok(r.isChannel == false, "refilling breath fills UP (a cast), not a drain")
+  ok(math.abs((100 - r.startTime) / (r.endTime - r.startTime) - 0.5) < 1e-9, "refill: the fill is value / max now")
+  ok(not MT.Drifted(r, 31000, 10, 100.1), "refill on schedule: no re-anchor")
+  ok(MT.Drifted(r, 31000, -1, 100.1), "refill turning back into a drain re-anchors")
 end
 
 -- Source: a real cast always wins; the timer only with the toggle on.
@@ -66,6 +70,38 @@ do
   now = 110; progress.BREATH = 50000
   module:Refresh(Nock.state)
   ok(r.endTime == 160 and Nock.state.player.mirrorTimer == r, "the tick follows the client's value")
+  -- jitter: a value a few ms off the prediction keeps the anchor (no stutter)
+  now = 110.1; progress.BREATH = 49870
+  module:Refresh(Nock.state)
+  ok(r.endTime == 160, "a value 30 ms off the prediction keeps the anchor")
+  now = 110.2; progress.BREATH = 49840
+  module:Refresh(Nock.state)
+  ok(r.endTime == 160, "jitter the other way keeps it too")
+  -- a refill (surfacing) strays far: re-anchored at once
+  now = 111; progress.BREATH = 55000
+  module:Refresh(Nock.state)
+  ok(math.abs(r.endTime - 166) < 1e-9, "a big jump re-anchors to the client's value")
+  -- surfacing: the client restarts the timer counting up; the bar fills smoothly
+  fire("MIRROR_TIMER_START", "BREATH", 55000, 60000, 10, 0, "Breath")
+  r = Nock.state.player.mirrorTimer
+  ok(r.isChannel == false, "surfacing START: the bar fills up")
+  local anchor = r.startTime
+  now = 111.1; progress.BREATH = 55990
+  module:Refresh(Nock.state)
+  ok(r.startTime == anchor, "refill on schedule keeps the anchor (no sawtooth)")
+  -- under again: draining from where the refill left it
+  fire("MIRROR_TIMER_START", "BREATH", 55000, 60000, -1, 0, "Breath")
+  now = 111; r = Nock.state.player.mirrorTimer
+  r.endTime, r.startTime = 166, 106
+  -- PAUSE re-anchors on the next read even inside the tolerance
+  fire("MIRROR_TIMER_PAUSE", "BREATH", 1)
+  now = 111.1; progress.BREATH = 55000
+  module:Refresh(Nock.state)
+  ok(math.abs(r.endTime - 166.1) < 1e-9, "paused: the anchor follows now (frozen fill)")
+  fire("MIRROR_TIMER_PAUSE", "BREATH", 0)
+  now = 111.2; progress.BREATH = 54900
+  module:Refresh(Nock.state)
+  ok(math.abs(r.endTime - 166.1) < 1e-9, "unpaused: re-anchored once, draining again")
   -- a second timer: the one running out first is shown
   progress.EXHAUSTION = 20000
   fire("MIRROR_TIMER_START", "EXHAUSTION", 20000, 60000, -1, 0, "Fatigue")

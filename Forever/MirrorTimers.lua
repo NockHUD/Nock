@@ -2,8 +2,12 @@
 -- Breath, fatigue and Feign Death (the client's mirror timers) published as a cast-bar record, so the React cast bar can show them behind its own toggle and the game's bars can hide.
 
 -- The client raises MIRROR_TIMER_START / PAUSE / STOP and counts the value
--- itself (GetMirrorTimerProgress, ms): the slow lane re-reads it, so a pause
--- or a refill needs no model. The producer publishes unconditionally
+-- itself (GetMirrorTimerProgress, ms). The record is anchored once (START,
+-- PAUSE) and the bar runs off GetTime(); the slow lane re-reads the value but
+-- re-anchors only when it strays past DRIFT_TOL from the prediction (a refill,
+-- a rate change). Re-anchoring on every read made the bar stutter at 10 Hz:
+-- the client's value is not in step with GetTime(), so each rebase nudged the
+-- fill a pixel or two. The producer publishes unconditionally
 -- (state.player.mirrorTimer, the timer closest to empty); the view decides
 -- through MirrorTimers.Source (a real cast always wins, user pick A
 -- 2026-11-19) and profile.reactCastMirrorTimers (default off).
@@ -39,23 +43,51 @@ local function colorOf(timer)
   return c
 end
 
--- Pure: write the record for one timer. The fill is value / max (drawn as a
--- channel: fill = remaining / total); the time is what is left at the rate
--- (|scale| value-seconds per second; 0 = paused, frozen where it stands).
+-- Pure: write the record for one timer. The fill is value / max either way.
+-- A negative scale drains (drawn as a channel: fill = remaining / total, the
+-- time is what is left); a positive scale refills (drawn as a cast filling up
+-- to full, the time is what is left until full). |scale| is value-seconds per
+-- second; 0 = paused, frozen where it stands. The sign matters: drawing a
+-- refill as a drain ran the bar DOWN at the refill rate between re-anchors,
+-- a sawtooth when surfacing.
 function MT.Record(r, timer, value, max, scale, now, label)
-  local rate = math.abs(tonumber(scale) or 0)
+  scale = tonumber(scale) or 0
+  local rate = math.abs(scale)
   if rate == 0 then rate = 1 end
   value, max = (tonumber(value) or 0) / 1000, (tonumber(max) or 0) / 1000
   if max <= 0 then max = math.max(value, 1) end
-  r.endTime = now + value / rate
-  r.startTime = r.endTime - max / rate
-  r.isChannel = true
+  if scale > 0 then
+    r.startTime = now - value / rate
+    r.endTime = r.startTime + max / rate
+    r.isChannel = false
+  else
+    r.endTime = now + value / rate
+    r.startTime = r.endTime - max / rate
+    r.isChannel = true
+  end
+  r.rate = rate
   r.mirror = timer
   r.name = (type(label) == "string" and label ~= "") and label or NAMES[timer] or timer
   r.color = colorOf(timer)
   r.icon = ICONS[timer]
   r.spellId = nil
   return r
+end
+
+-- Pure: has the client's value (ms) strayed from what the record predicts at
+-- `now` by more than `tol` seconds of bar time? A record with no anchor yet,
+-- or one drawn in the other direction (drain <-> refill), counts as strayed.
+MT.DRIFT_TOL = 0.25
+function MT.Drifted(r, value, scale, now, tol)
+  if not r or not r.endTime then return true end
+  scale = tonumber(scale) or 0
+  if (scale > 0) == (r.isChannel == true) then return true end
+  local rate = math.abs(scale)
+  if rate == 0 then rate = 1 end
+  if r.rate and r.rate ~= rate then return true end
+  local predicted = r.isChannel and (r.endTime - now) or (now - r.startTime)
+  local actual = ((tonumber(value) or 0) / 1000) / rate
+  return math.abs(actual - predicted) > (tol or MT.DRIFT_TOL)
 end
 
 -- Pure: what the cast bar draws -- a real cast always, the timer only with
@@ -83,13 +115,20 @@ local function start(timer, value, max, scale, paused, label)
   MT.Record(a.rec, timer, P(value), a.max, a.paused and 0 or a.scale, GetTime(), a.label)
 end
 
--- The tick: each running timer re-read from the client, the closest to empty
--- published.
+-- The tick: each running timer re-read from the client and re-anchored only
+-- when paused (frozen: the anchor must follow `now`), flagged by PAUSE, or
+-- strayed past DRIFT_TOL; the closest to empty published.
 local function publish()
   local now, best = GetTime(), nil
   for timer, a in pairs(active) do
     local v = _G.GetMirrorTimerProgress and P(_G.GetMirrorTimerProgress(timer))
-    if type(v) == "number" then MT.Record(a.rec, timer, v, a.max, a.paused and 0 or a.scale, now, a.label) end
+    if type(v) == "number" then
+      local scale = a.paused and 0 or a.scale
+      if a.paused or a.reanchor or MT.Drifted(a.rec, v, scale, now) then
+        MT.Record(a.rec, timer, v, a.max, scale, now, a.label)
+        a.reanchor = nil
+      end
+    end
     if not best or a.rec.endTime < best.endTime then best = a.rec end
   end
   Nock.state.player.mirrorTimer = best
@@ -118,7 +157,7 @@ end
 
 function MT:MIRROR_TIMER_PAUSE(event, timer, paused)
   local a = active[P(timer)]
-  if a then a.paused = (tonumber(P(paused)) or 0) > 0 end
+  if a then a.paused, a.reanchor = (tonumber(P(paused)) or 0) > 0, true end
   publish()
 end
 

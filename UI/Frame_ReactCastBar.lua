@@ -195,13 +195,24 @@ function ReactCastBar:Refresh(state)
     self.bar.nameText:SetText(name)
     self._lastName = name
   end
-  -- Diff on deciseconds so the format only runs when the displayed value
-  -- actually changes (~10x/s), not every tick.
+  -- Diff on the displayed value so the format only runs when it actually
+  -- changes, not every tick. The long timers (breath / fatigue / Feign Death:
+  -- c.mirror, c.fd) read in whole seconds, rounded up like the game's own
+  -- timers; casts keep deciseconds. Whole seconds are keyed negative so a
+  -- switch between the two never matches a stale cache.
   local rem = c.endTime - now
   if rem < 0 then rem = 0 end
-  local decis = math.floor(rem * 10 + 0.5)
-  if decis ~= self._lastTime then
-    self.bar.timeText:SetText(string.format("%.1f", decis / 10))
-    self._lastTime = decis
+  if c.mirror or c.fd then
+    local secs = math.ceil(rem - 0.001)
+    if -1 - secs ~= self._lastTime then
+      self.bar.timeText:SetText(secs)
+      self._lastTime = -1 - secs
+    end
+  else
+    local decis = math.floor(rem * 10 + 0.5)
+    if decis ~= self._lastTime then
+      self.bar.timeText:SetText(string.format("%.1f", decis / 10))
+      self._lastTime = decis
+    end
   end
 end
