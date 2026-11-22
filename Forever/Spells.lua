@@ -18,6 +18,12 @@ local Spells = {
   -- rest from the player's own presses (Forever/CastBar.lua).
   MULTI_SHOT = 2643,
   MULTI_SHOT_CAST = 0.5,
+  -- Aimed Shot rank 1 (2 s cast): its name finds every rank. Auto Shot keeps
+  -- winding up and firing through it (Forever/SwingTimer.CastLetsShotThrough).
+  AIMED_SHOT = 19434,
+  -- Rapid Fire: +40 % ranged speed for 15 s; a wind-up not begun when it is
+  -- cast (or when it ends) changes speed (Forever/SwingTimer).
+  RAPID_FIRE = 3045,
   FEIGN_DEATH = 5384,   -- icon only (the wizard's No HUD card); the cooldown is the FD row below
   -- Aspects by base id (vanilla ids; Forever/Auras.lua). A cast or aura of
   -- a higher rank resolves to the base id by name.

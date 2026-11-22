@@ -20,6 +20,22 @@ the people and projects whose ideas, techniques and components it builds on.
 - **rotationtools** (https://diziet559.github.io/rotationtools/) — the rotation
   notation and the reference for rotation correctness.
 
+## Code used with permission
+
+- **AppelSwingsForever** by **Appel** — used with the author's permission
+  (version 1.10.4; each copied block is marked in the source):
+  - `Core/State.lua`: `Nock.ZoneGlide` (the eased glide onto a known shot)
+    and the glide rules of the held Auto Shot (`SwingLap.lua`,
+    `SwingBars.lua`), including the rule that a spammed press never slows
+    the fill for a later shot.
+  - `Forever/SwingTimer.lua`: the Aimed Shot move tracking, the press
+    confirmation wait (`PressOk`), the press-shot estimate and its learned
+    press lag, the weave macro's off-and-on / doubted switch-off, loss of
+    control counting as moving, Rapid Fire's wind-up shift and the client's
+    Auto Shot check (`SwingWindup.lua`, `SwingAutoShot.lua`, `SwingBouk.lua`).
+
+  AppelSwingsForever's own licence applies to its code.
+
 ## Credits
 
 - **Joosy** (Hunter Discord; Joosiest @ Dreamscythe) — discovered the

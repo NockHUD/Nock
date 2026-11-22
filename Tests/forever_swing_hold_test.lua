@@ -76,17 +76,50 @@ do
   h = {}
   rem, held, eta = H(h, 10, 2, 0.5, 11.2, true, 11.1, 0.05)
   ok(near(rem, 0.8) and near(eta, 12), "a press before the line is ignored")
-  -- A press well inside a running wind-up restarts it; one within `lead` of
-  -- its start does not.
+  -- Presses inside a running wind-up (spam as the shot goes out) never slow
+  -- the fill: it keeps its pace to the due mark.
   h = {}
   H(h, 10, 2, 0.5, 11.6, true)
   rem, held, eta = H(h, 10, 2, 0.5, 11.7, true, 11.52, 0.05)
-  ok(near(eta, 12), "a press inside `lead` of the wind-up start: no restart")
+  ok(near(eta, 12) and near(rem, 0.3), "a press early in the wind-up: no change")
   rem, held, eta = H(h, 10, 2, 0.5, 11.8, true, 11.75, 0.05)
-  ok(near(eta, 12.3) and near(rem, 0.2), "a later press restarts the wind-up from where the fill is")
+  ok(near(eta, 12) and near(rem, 0.2), "a later press: still no change")
+  rem, held, eta = H(h, 10, 2, 0.5, 11.9, true, 11.85, 0.05)
+  ok(near(eta, 12) and near(rem, 0.1), "spam: the fill keeps its pace to the due mark")
   -- Nothing to hold without a swing.
   rem, held, eta = H({}, 0, 2, 0.5, 11, true)
   ok(rem == 0 and not held and eta == nil, "no swing: nothing")
+
+  -- Nock.ZoneGlide (AppelSwingsForever's): from g at v0 to full in T.
+  local ZG = Nock.ZoneGlide
+  ok(ZG(0.5, 0.5, 0.4, 0) == 0.5 and ZG(0.5, 0.5, 0.4, 0.4) == 1, "glide: starts at g, full at T")
+  local last, mono = 0.5, true
+  for i = 1, 40 do local x = ZG(0.5, 0.5, 0.4, i * 0.01); if x < last then mono = false end; last = x end
+  ok(mono, "glide: never steps back")
+
+  -- A press brought the shot sooner. In the wind-up: glides faster, capped
+  -- at 1.25x the zone's pace, so it lands a little after the press's shot.
+  h = {}
+  H(h, 10, 2, 0.5, 11.5, true)
+  H(h, 10, 2, 0.5, 11.6, true)                    -- p 0.8, pace 0.5/s
+  local plain = 1 - H({}, 10, 2, 0.5, 11.75, true) / 2
+  rem = H(h, 10, 2, 0.5, 11.6, true, nil, 0.05, 11.85)
+  rem = H(h, 10, 2, 0.5, 11.75, true, nil, 0.05, 11.85)
+  ok(1 - rem / 2 > plain, "press shot sooner: the fill runs ahead of its own pace")
+  rem = H(h, 10, 2, 0.5, 11.93, true, nil, 0.05, 11.85)
+  ok(near(rem, 0), "...full by the capped glide's end (0.2 / 0.625 s after the press shot was known)")
+  -- Before the line: no cap, it lands on the shot.
+  h = {}
+  H(h, 10, 2, 0.5, 10.9, true)
+  H(h, 10, 2, 0.5, 11.0, true, nil, 0.05, 11.8)
+  rem = H(h, 10, 2, 0.5, 11.8, true, nil, 0.05, 11.8)
+  ok(near(rem, 0), "press before the line: full exactly at its shot")
+  -- A shot the current pace reaches anyway: no change.
+  h = {}
+  H(h, 10, 2, 0.5, 11.5, true)
+  H(h, 10, 2, 0.5, 11.6, true, nil, 0.05, 12.2)
+  rem = H(h, 10, 2, 0.5, 11.8, true, nil, 0.05, 12.2)
+  ok(near(rem, 0.2), "a later press shot never slows the fill")
 end
 
 -- ---------------------------------------------------------------------------
@@ -153,9 +186,9 @@ c.moving = false
 module._moving = false
 now = 106.9
 fire("UNIT_SPELLCAST_SENT", "player", "target", "guid-b", 75)
+tick(106.92)
+ok(r.pressThroughAt == nil, "a fresh press is pending for PressOk (rtt + 0.015, at least 0.04)")
 tick(106.95)
-ok(r.pressThroughAt == nil, "a fresh press is pending for PRESS_OK")
-tick(107.01)
 ok(near(r.pressThroughAt, 106.9), "no failure within PRESS_OK: the press went through")
 
 -- Server retries: counted once, not at a press, undone by the switch-off.
@@ -257,6 +290,169 @@ _G.C_TooltipInfo = nil
 now = 151
 fire("PLAYER_EQUIPMENT_CHANGED", 18, true)
 ok(r.swingStart == 0, "no estimate: the bar goes idle")
+
+-- Casts Auto Shot fires through (Aimed Shot, Multi-Shot): no hold; any other
+-- cast still holds. A switch-off at one is its flicker until AUTO_FLICKER.
+do
+  local ST = module
+  ok(ST.CastLetsShotThrough(19434) and ST.CastLetsShotThrough(2643), "Aimed Shot and Multi-Shot let the shot through")
+  ok(not ST.CastLetsShotThrough(982) and not ST.CastLetsShotThrough(nil), "Revive Pet (or nothing) does not")
+  now = 200
+  c.moving, c.airborne, r.targetInRange = false, false, nil
+  fire("START_AUTOREPEAT_SPELL")
+  r.repeating = true
+  st.player.casting = { spellId = 19434, name = "Aimed Shot" }
+  ok(ST:HoldReady() == true, "casting Aimed Shot: the wind-up still runs")
+  st.player.casting = { spellId = 982, name = "Revive Pet" }
+  ok(ST:HoldReady() == false, "casting anything else: the shot holds")
+  st.player.casting = nil
+  -- the flicker: off and straight back on at an Aimed Shot press
+  fire("UNIT_SPELLCAST_SENT", "player", "target", "aim-1", 19434)
+  local autoStart = ST._autoStartAt
+  now = 200.05
+  fire("STOP_AUTOREPEAT_SPELL")
+  ok(r.repeating == true, "a switch-off at an Aimed Shot press is held back")
+  now = 200.1
+  fire("UNIT_SPELLCAST_FAILED_QUIET", "player", "srv-f", 75)
+  now = 200.2
+  fire("START_AUTOREPEAT_SPELL")
+  tick(200.9)
+  ok(r.repeating == true and ST._autoStartAt == autoStart and ST._flickerOffAt == nil, "back on: it never went off")
+  -- a switch-off at a cast that is not undone is real, from when it came
+  now = 210
+  fire("UNIT_SPELLCAST_SENT", "player", "target", "aim-2", 19434)
+  fire("STOP_AUTOREPEAT_SPELL")
+  tick(210.3)
+  ok(r.repeating == true, "inside AUTO_FLICKER: still held back")
+  tick(210.6)
+  ok(r.repeating == false and ST._autoOffAt == 210, "not undone: the switch-off stands, at its own time")
+  -- far from any cast: at once
+  fire("START_AUTOREPEAT_SPELL")
+  now = 220
+  fire("STOP_AUTOREPEAT_SPELL")
+  ok(r.repeating == false, "a switch-off with no cast near is immediate")
+  -- rooted by Aimed Shot with a move key held: start/stop every frame
+  fire("START_AUTOREPEAT_SPELL")
+  now = 230
+  fire("PLAYER_SWING", 2.0, 2)
+  st.player.casting = { spellId = 19434, name = "Aimed Shot" }
+  local stoppedBefore = c.stoppedAt
+  for i = 1, 6 do
+    now = 230.5 + i * 0.016
+    fire("PLAYER_STARTED_MOVING")
+    tick(now)
+    ok(c.moving == false and ST:HoldReady() == true, "flip " .. i .. " start: not moving, the wind-up runs")
+    now = now + 0.008
+    fire("PLAYER_STOPPED_MOVING")
+  end
+  ok(c.stoppedAt == stoppedBefore, "the flips leave no stop behind")
+  -- a real move during the cast: counts after MOVE_SETTLE, from its start
+  now = 231
+  fire("PLAYER_STARTED_MOVING")
+  tick(231.02)
+  ok(c.moving == false, "settling")
+  tick(231.05)
+  ok(c.moving == true and c.movingSince == 231, "settled: moving since the start")
+  fire("PLAYER_STOPPED_MOVING")
+  -- no such cast: a start counts at once
+  st.player.casting = nil
+  now = 232
+  fire("PLAYER_STARTED_MOVING")
+  ok(c.moving == true, "no shot-through cast: a start counts at once")
+  fire("PLAYER_STOPPED_MOVING")
+  -- Aimed Shot roots you (AppelSwingsForever's aim tracking): no move start
+  -- counts during its cast, however long; a failed re-press does not end it.
+  now = 240
+  fire("UNIT_SPELLCAST_START", "player", "aim-c", 19434)
+  ok(ST.Aiming(now), "Aimed Shot START: aiming")
+  now = 240.5
+  fire("PLAYER_STARTED_MOVING")
+  tick(240.7)
+  ok(c.moving == false and ST._startPendingAt == nil, "a move start while aiming (even 200 ms) is ignored")
+  fire("UNIT_SPELLCAST_FAILED", "player", "aim-again", 19434)
+  ok(ST.Aiming(now), "a re-press failing mid-cast does not end the cast")
+  now = 241.5
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "aim-c", 19434)
+  ok(not ST.Aiming(now), "its own SUCCEEDED ends it")
+  fire("PLAYER_STARTED_MOVING")
+  ok(c.moving == true, "after the cast a start counts")
+  fire("PLAYER_STOPPED_MOVING")
+  -- a lost end event: given up after AIM_MAX
+  now = 250
+  fire("UNIT_SPELLCAST_START", "player", "aim-d", 19434)
+  ok(not ST.Aiming(254.5), "a cast with no end event counts as over after 4 s")
+  st.player.casting = nil
+
+  -- Loss of control counts as moving.
+  c.controlLost = true
+  ok(ST:HoldReady() == false, "lost control: the shot can't wind up")
+  c.controlLost = false
+
+  -- Press due + learned press lag.
+  now = 260
+  fire("PLAYER_SWING", 2.0, 2)            -- due 262
+  tick(261.0)
+  local pure = r.windup                    -- rtt 0 here
+  fire("UNIT_SPELLCAST_SENT", "player", "target", "p-1", 75)
+  tick(261.05)
+  ok(near(ST._pressDue, 261 + pure + 0.02) and ST._pressDueS == r.swingStart, "a press whose shot is sooner sets the press due")
+  now = 261 + pure + 0.02 + 0.05           -- the shot lands 50 ms later than estimated
+  fire("PLAYER_SWING", 2.0, 2)
+  ok(near(ST._pressLag.v, 0.05) and ST._pressLag.n == 1 and ST._pressDue == nil, "the shot teaches the press lag (first: plain)")
+  tick(now + 1.9)
+  fire("UNIT_SPELLCAST_SENT", "player", "target", "p-2", 75)
+  tick(now + 0.05)
+  ok(ST._pressDue == nil, "a press whose shot is later than the bar's sets nothing")
+  ST._pressLag.v, ST._pressLag.n = 0, 0
+
+  -- The weave macro's off-and-on in one frame, then a doubted switch-off.
+  st.player.inCombat = true
+  now = 270
+  fire("PLAYER_SWING", 2.0, 2)             -- due 272
+  r.repeating = true
+  tick(270.5)
+  fire("STOP_AUTOREPEAT_SPELL")
+  fire("START_AUTOREPEAT_SPELL")
+  ok(r.repeating == true and ST._flipAt == 270.5, "off and on in one frame: the server never stopped")
+  now = 270.6
+  fire("STOP_AUTOREPEAT_SPELL")
+  ok(r.repeating == true and ST._doubtOffAt == 270.6, "a switch-off right after the flip is doubted")
+  tick(272.4)
+  ok(r.repeating == true, "...until the shot is due + 0.6")
+  now = 272.1
+  fire("PLAYER_SWING", 2.0, 2)
+  tick(272.2)
+  ok(r.repeating == true and ST._doubtOffAt == nil, "a shot proves Auto Shot still on")
+  now = 272.5
+  fire("STOP_AUTOREPEAT_SPELL")
+  fire("START_AUTOREPEAT_SPELL")
+  now = 272.6
+  fire("STOP_AUTOREPEAT_SPELL")
+  tick(274.0)
+  ok(r.repeating == true, "doubted again, waiting")
+  tick(274.8)
+  ok(r.repeating == false and ST._doubtOffAt == nil, "no shot in time: the switch-off was real")
+  st.player.inCombat = false
+  now = 280
+  r.repeating = true
+  fire("STOP_AUTOREPEAT_SPELL")
+  ok(r.repeating == false, "a plain switch-off (no flip) is immediate")
+
+  -- Rapid Fire: a wind-up not begun yet runs hasted, and slow again at the end.
+  fire("START_AUTOREPEAT_SPELL")
+  now = 290
+  fire("PLAYER_SWING", 2.0, 2)
+  tick(290.1)
+  local D0, wu = r.swingDuration, r.windup
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "rf", 3045)
+  ok(near(r.swingDuration, D0 + wu / 1.4 - wu, 1e-3) and r.swingStart == 290, "RF cast early in the reload: its wind-up shortened")
+  ST._rfEndAt = 290.3
+  tick(290.4)
+  ok(near(r.swingDuration, D0, 1e-6), "RF over before the wind-up of the reload it hasted: back to the unhasted reload")
+  now = 292.5
+  fire("PLAYER_SWING", 2.0, 2)
+  ok(ST._wuShift == 0, "the next shot starts with no shift")
+end
 
 print(("forever_swing_hold: %d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

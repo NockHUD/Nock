@@ -802,13 +802,55 @@ end
 --     wind-up W. A wind-up broken by a move freezes where it is (it never
 --     steps back) and runs again from there once ready.
 --   * A press that went through (`pressAt`, the Forever spam bug) releases a
---     hold at once, and restarts a wind-up it lands in at least `lead` after
---     that wind-up began (it reached the server after the start); a press
---     before the line changes nothing.
+--     hold at once; a press before the line or inside a running wind-up
+--     changes nothing. A press there may push the shot later, but the fill is
+--     never slowed for a later shot (AppelSwingsForever's rule: "that felt
+--     laggy"): re-timing the rest over a fresh wind-up on every spammed press
+--     braked the fill 0.50 -> 0.25 -> 0.15 /s and it snapped at the shot.
+--     It keeps its pace and waits full. `lead` is kept for callers, unused.
 -- The server may still wait for its next 0.5 s retry after the release, so a
 -- full fill can sit up to that long before the shot: never ahead of it.
+--   * `pressDue`: a shot a press brought SOONER (Forever/SwingTimer's press
+--     model). The fill glides to land on it (Nock.ZoneGlide, eased in over
+--     PRESS_EASE), never slower than its own pace and, past the line, never
+--     faster than PACE_CAP of it (the shot then comes a little short of full
+--     instead of after a sprint). A shot the current pace reaches anyway
+--     keeps that pace. AppelSwingsForever's ZoneStanding rules.
 -- Returns displayRemaining, held, shotEta (nil while held). Pure.
-function Nock.AutoShotHoldStep(h, S, D, W, now, ready, pressAt, lead)
+-- ---------------------------------------------------------------------------
+-- Copied from AppelSwingsForever 1.10.4 by Appel (SwingLap.lua's
+-- swing.ZoneGlide, SwingBars.lua's PACE_CAP), with the author's permission;
+-- see ATTRIBUTION.md.
+-- The zone gliding to a known shot: from fill g at speed v0 (bar share per
+-- second) to full in T seconds. The speed changes over the first ease
+-- seconds (GLIDE_EASE unless given), then holds steady until the shot.
+-- Returns the fill after tau seconds.
+local GLIDE_EASE = 0.06
+-- A press bringing the shot sooner picks up its pace the same quick way.
+Nock.PRESS_EASE = 0.06
+local PACE_CAP = 1.25
+function Nock.ZoneGlide(g, v0, T, tau, ease)
+  local left = 1 - g
+  if left <= 0 or T <= 0 or tau >= T then return 1 end
+  if tau <= 0 then return g end
+  local E = math.min(ease or GLIDE_EASE, 0.4 * T)
+  -- If it's nearly full and still moving fast, cap the starting speed so a
+  -- steady pace is left; otherwise it filled at once and sat waiting.
+  v0 = math.min(math.max(0, v0 or 0), left / E)
+  local s = (left - v0 * E / 2) / (T - E / 2)
+  local x
+  if tau < E then
+    -- The speed follows an S-curve, so the change has no hard start or end.
+    local u = tau / E
+    x = g + v0 * tau + (s - v0) * E * u * u * u * (1 - u / 2)
+  else
+    x = g + (v0 + s) / 2 * E + s * (tau - E)
+  end
+  return math.min(1, math.max(g, x))
+end
+-- (end of the AppelSwingsForever copy)
+
+function Nock.AutoShotHoldStep(h, S, D, W, now, ready, pressAt, lead, pressDue)
   if not S or S <= 0 or not D or D <= 0 then
     h.start = nil
     return 0, false, nil
@@ -818,6 +860,7 @@ function Nock.AutoShotHoldStep(h, S, D, W, now, ready, pressAt, lead)
   lead = tonumber(lead) or 0
   if h.start ~= S then
     h.start, h.p, h.windAt, h.windFrom, h.frozen, h.press = S, nil, nil, nil, false, nil
+    h.glideTo, h.v, h.lastT = nil, nil, nil
   end
   local due, line = S + D, 1 - W / D
   local nat = 1 - (due - now) / D
@@ -832,8 +875,6 @@ function Nock.AutoShotHoldStep(h, S, D, W, now, ready, pressAt, lead)
     end
     if h.frozen then
       h.frozen, h.windAt, h.windFrom = false, now, cur
-    elseif h.windAt and pressAt >= h.windAt + lead then
-      h.windAt, h.windFrom = now, cur
     end
   end
   local p
@@ -862,8 +903,32 @@ function Nock.AutoShotHoldStep(h, S, D, W, now, ready, pressAt, lead)
   else
     p = nat
   end
+  -- A press brought the shot sooner: glide onto it (only ever faster).
+  if pressDue and ready and not h.frozen and (pressDue > now or h.glideTo == pressDue) then
+    if h.glideTo ~= pressDue then
+      local g = h.p or p
+      local barV = (g >= line and W > 0) and (1 - line) / W or 1 / D
+      local cur = (h.v and h.v > 0) and math.min(h.v, barV) or barV
+      local T = pressDue - now
+      if T > 0 and T * cur < 1 - g then
+        local s = (1 - g) / T
+        if g >= line then s = math.min(s, barV * PACE_CAP) end
+        local v = (h.v and h.v > 0) and h.v or s
+        h.glideTo, h.glideAt, h.glideP, h.glideV, h.glideT = pressDue, now, g, v, (1 - g) / s
+      else
+        h.glideTo = nil   -- the current pace lands on it anyway
+      end
+    end
+    if h.glideTo == pressDue then
+      local gp = Nock.ZoneGlide(h.glideP, h.glideV, h.glideT, now - h.glideAt, Nock.PRESS_EASE)
+      if gp > p then p = gp end
+    end
+  elseif h.frozen then
+    h.glideTo = nil
+  end
   if h.p and p < h.p then p = h.p end   -- never steps back
-  h.p = p
+  if h.lastT and now > h.lastT and h.p then h.v = (p - h.p) / (now - h.lastT) end
+  h.p, h.lastT = p, now
   local eta = h.windAt and (h.windAt + W) or nil
   if not h.frozen and not h.windAt then eta = due end
   return D * (1 - p), h.frozen == true, eta

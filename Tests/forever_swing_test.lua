@@ -380,6 +380,7 @@ do
   -- The auto-repeat toggles are ring rows (the switch-on question).
   do
     local n = #module:WindupSamples()
+    st.ranged.repeating = false   -- a START while already on is spam: no row (AppelSwingsForever)
     now = 570.0; fire("START_AUTOREPEAT_SPELL")
     now = 571.0; fire("STOP_AUTOREPEAT_SPELL")
     local W = module:WindupSamples()

@@ -124,6 +124,69 @@ local PRESS_OK    = 0.1
 local PRESS_KEEP  = 5      -- own presses remembered this long
 local PRESS_NEAR  = 0.05   -- a server failure this close to a press is the press's own
 local AUTO_RETRY  = 0.5    -- the server retries a held shot this often
+-- Casts Auto Shot fires through (user 2026-11-21: Aimed Shot does not stop
+-- the wind-up on Forever; the beta wiki says "Auto Shot can fire while the
+-- Hunter is casting" and Appel holds on no cast at all). Ranged shots only
+-- until other casts are tested; any other cast still holds the shot. Such a
+-- cast can turn Auto Shot off and on for a moment while the server keeps
+-- shooting (Appel's OffByCast): a switch-off within CAST_NEAR of one is held
+-- back for AUTO_FLICKER and dropped if Auto Shot comes back on.
+local THROUGH_CASTS = { "AIMED_SHOT", "MULTI_SHOT" }
+local CAST_NEAR, AUTO_FLICKER = 0.1, 0.5
+-- Holding a move key while such a cast roots you makes the client send move
+-- start and stop in turn every frame (Appel's START_SETTLE). Each start froze
+-- the held fill for a frame and re-ran the rest of the wind-up: a micro
+-- stutter. During one of those casts a start only counts once no stop has
+-- followed it for MOVE_SETTLE, and then from when it happened.
+local MOVE_SETTLE = 0.04
+-- ---------------------------------------------------------------------------
+-- From AppelSwingsForever 1.10.4 by Appel (SwingAutoShot.lua, SwingWindup.lua),
+-- with the author's permission; see ATTRIBUTION.md.
+-- A press that goes through starts the windup right away, so the shot comes
+-- a windup after the press (PRESS_SHOW + the learned press lag on top).
+local PRESS_SHOW = 0.02
+-- The shot after a press that went through is learned from the real shots,
+-- since it's off by the same amount every time. Plain averages for the first
+-- few, then each new one moves it LAG_WEIGHT of the way, so an odd shot
+-- can't throw it far. A saved value outside what a shot can teach is dropped.
+local LAG_WEIGHT, LAG_AVERAGE = 0.3, 4
+local PRESS_LAG_RANGE = { -0.15, 0.15 }
+local function Learn(l, sample)
+  l.n = l.n + 1
+  l.v = l.v + (sample - l.v) * (l.n < LAG_AVERAGE and 1 / l.n or LAG_WEIGHT)
+end
+-- A macro with a melee ability and !Auto Shot (Raptor Strike first) switches
+-- Auto Shot off and on in one frame on every press, then off again a moment
+-- later while the server keeps shooting, with no word that it's on. That
+-- last switch-off is doubted: Auto Shot counts as on until a shot proves
+-- it, or none comes in time.
+local FLIP_NEAR, DOUBT_WAIT = 0.3, 0.6
+-- Rapid Fire (+40% ranged speed for 15s). Your own cast, so the event gives
+-- its start even in combat. Like Quick Shots, the running reload keeps its
+-- length and only a windup that hasn't begun changes speed.
+local RF_HASTE, RF_DURATION = 1.4, 15
+local function ClientAutoOn()
+  local ok, on
+  if C_Spell and C_Spell.IsAutoRepeatSpell then
+    ok, on = pcall(C_Spell.IsAutoRepeatSpell, Nock.Spells.AUTO_SHOT)
+  elseif IsAutoRepeatSpell and Nock.API and Nock.API.SpellInfo then
+    ok, on = pcall(IsAutoRepeatSpell, (Nock.API.SpellInfo(Nock.Spells.AUTO_SHOT)))
+  end
+  if ok and not (issecretvalue and issecretvalue(on)) and type(on) == "boolean" then return on end
+  return nil
+end
+-- (end of the AppelSwingsForever copy)
+
+local function IsRapidFire(id)
+  local P = Nock.Flavor.Plain
+  id = P(id)
+  if id == nil then return false end
+  if id == Nock.Spells.RAPID_FIRE then return true end
+  local info = Nock.API and Nock.API.SpellInfo
+  if not info then return false end
+  local n = P((info(id)))
+  return n ~= nil and n == P((info(Nock.Spells.RAPID_FIRE)))
+end
 -- A jump in place fires no PLAYER_STARTED_MOVING: the air time is read from
 -- JumpOrAscendStart and IsFalling, which is only asked after JUMP_GRACE (the
 -- jump's first frame can still read the ground) and given up after AIR_MAX.
@@ -175,6 +238,7 @@ function SwingTimer:OnEnable()
   self._windups, self._stopRatios, self._interruptRatios = {}, {}, {}
   self._onReads, self._onKey, self._switchOn, self._shareServer, self._onMedian = {}, nil, nil, nil, nil
   self._onKey = SwingTimer.WeaponKey()
+  self._pressLag = { v = 0, n = 0 }   -- RestoreWindupReads swaps in the saved one
   self:RestoreWindupReads()
   self:ApplyWindupEstimate()
   self._windupStart, self._windupSd, self._windupEndAt, self._windupFromCast = nil, nil, nil, false
@@ -268,8 +332,66 @@ end
 
 -- Fires when a swing happens; `duration` is the time until the next one at
 -- the current speed (Blizzard_SwingTimer resets its bar the same way).
-function SwingTimer:PLAYER_STARTED_MOVING()
-  local now = GetTime()
+-- ---------------------------------------------------------------------------
+-- Aimed Shot roots you: move starts during its cast are ignored.
+-- Copied from AppelSwingsForever 1.10.4 by Appel (SwingWindup.lua's aim
+-- tracking, SwingBouk.lua's IsAimedShot), used with the author's permission;
+-- see ATTRIBUTION.md. Adapted only where Nock's rules require it: the spell
+-- id comes from Nock.Spells, names through Nock.API.SpellInfo, and Sniper
+-- Shot (matched there by its English name) is left out until its id is known.
+-- ---------------------------------------------------------------------------
+local function spellName(id)
+  local info = Nock.API and Nock.API.SpellInfo
+  if not info then return nil end
+  local n = info(id)
+  if n == nil or (issecretvalue and issecretvalue(n)) then return nil end
+  return n
+end
+local function IsAimedShot(id)
+  if id == nil or (issecretvalue and issecretvalue(id)) then return false end
+  if id == Nock.Spells.AIMED_SHOT then return true end
+  local n = spellName(id)
+  return n ~= nil and n == spellName(Nock.Spells.AIMED_SHOT)
+end
+SwingTimer.IsAimedShot = IsAimedShot
+-- Aimed Shot holds you in place for its whole cast, but the game can
+-- still send a move start then (seen 50 ms long, past START_SETTLE).
+-- Tracked by the cast's own events; a long-gone one counts as over.
+local AIM_MAX = 4
+local aimKey, aimAt
+local function Key(guid)
+  if guid == nil or (issecretvalue and issecretvalue(guid)) then return true end
+  return guid
+end
+local function Aiming(now)
+  if aimKey and now - aimAt > AIM_MAX then aimKey = nil end
+  return aimKey ~= nil
+end
+local function AimStart(guid, id)
+  if IsAimedShot(id) then aimKey, aimAt = Key(guid), GetTime() end
+end
+local function AimEnd(guid, id)
+  if not aimKey or not IsAimedShot(id) then return end
+  -- Pressing it again mid-cast fails that press, not the cast.
+  local k = Key(guid)
+  if k ~= true and aimKey ~= true and k ~= aimKey then return end
+  aimKey = nil
+end
+SwingTimer.Aiming = Aiming
+-- (end of the AppelSwingsForever copy)
+
+function SwingTimer:PLAYER_STARTED_MOVING(event, at)
+  local now = at or GetTime()
+  -- rooted by Aimed Shot: not a move (the AppelSwingsForever rule above)
+  if not at and Aiming(now) then return end
+  if not at then
+    local cast = Nock.state.player.casting
+    if cast and SwingTimer.CastLetsShotThrough(cast.spellId, cast.name) then
+      self._startPendingAt = self._startPendingAt or now
+      return
+    end
+  end
+  self._startPendingAt = nil
   self._moving, self._movedAt = true, now
   local c = Nock.state.context
   c.moving, c.movingSince = true, now
@@ -278,19 +400,23 @@ function SwingTimer:PLAYER_STARTED_MOVING()
   -- A move inside a running swing is a probe of the wind-up's start (see
   -- the INTERRUPTED note above); the ring pairs it with any interrupt.
   local r = Nock.state.ranged
-  if r.swingStart > 0 and r.swingRemaining > 0 and self._windups then
+  local rem = r.swingRemaining
+  if at and r.swingStart > 0 then rem = math.max(0, r.swingStart + r.swingDuration - at) end
+  if r.swingStart > 0 and rem > 0 and self._windups then
     local W = self._windups
     -- The reload the move was made in: the probe groups moves by it to
     -- tell a fixed-seconds wind-up from one that scales with haste.
-    W[#W + 1] = { t = now, ev = "MOVE", swingRemaining = r.swingRemaining, swingDuration = r.swingDuration }
+    W[#W + 1] = { t = now, ev = "MOVE", swingRemaining = rem, swingDuration = r.swingDuration }
     if #W > WINDUP_RING then table.remove(W, 1) end
-    self._lastMoveAt, self._lastMoveRem = now, r.swingRemaining
+    self._lastMoveAt, self._lastMoveRem = now, rem
   else
     self._lastMoveAt, self._lastMoveRem = nil, nil
   end
 end
 
 function SwingTimer:PLAYER_STOPPED_MOVING()
+  -- a start still settling never counted: this stop undoes it, nothing more
+  if self._startPendingAt then self._startPendingAt = nil return end
   local now = GetTime()
   self._moving, self._stoppedAt = false, now
   local c = Nock.state.context
@@ -343,7 +469,10 @@ function SwingTimer:PLAYER_SWING(event, duration, kind, ...)
       self:UpdateAutoDelay(now)
       self:UpdateWindupAtRelease(now, duration)
       self:CheckShotModels(now)
+      self:LearnPressShot(now)
     end
+    self._pressDue, self._pressDueS = nil, nil
+    self._wuShift = 0
     self._switchOn = nil
     self._feignAt = nil
     local prevRaw = self._rawDur
@@ -401,6 +530,7 @@ end
 -- real wind-up keeps running (the TBC rule).
 function SwingTimer:OnAutoShotEdge(event, unit, castGUID, spellID)
   if unit ~= "player" then return end
+  if event == "UNIT_SPELLCAST_START" then AimStart(castGUID, spellID) else AimEnd(castGUID, spellID) end
   local P = Nock.Flavor.Plain
   if P(spellID) ~= Nock.Spells.AUTO_SHOT then
     -- Another spell's START or release: a shot after it may have been pushed
@@ -410,6 +540,7 @@ function SwingTimer:OnAutoShotEdge(event, unit, castGUID, spellID)
       if self._switchOn then self._switchOn.cast = true end
       -- Feign Death: getting up (a move or a jump) restarts the reload; a
       -- cast after it gets up without one (both reference addons agree).
+      if event == "UNIT_SPELLCAST_SUCCEEDED" and IsRapidFire(spellID) then self:RapidFireCast(GetTime()) end
       if event == "UNIT_SPELLCAST_SUCCEEDED" and P(spellID) == Nock.Spells.FEIGN_DEATH then
         self._feignAt = self._lastCastAt
       else
@@ -567,6 +698,22 @@ local function rttNow(quantised)
   return rtt
 end
 
+-- AppelSwingsForever's PressOk (with permission): a failed press fails within
+-- the same frame, so one with no failure after this went through. The wait is
+-- short so the speed-up starts sooner and stays gentle; a red error comes
+-- from the server, so on a slow connection it covers the ping (at most 0.1s).
+local function PressOk()
+  return math.min(PRESS_OK, math.max(0.04, rttNow() + 0.015))
+end
+
+-- The server's own wind-up seconds for the running reload (the band less
+-- the round trip; AppelSwingsForever's "pure").
+local function pureWindup()
+  local r = Nock.state.ranged
+  return math.max(0, (r.windup or 0) - rttNow())
+end
+
+
 -- The published band (see THE BAND above). `duration` is the reload the
 -- rtt part is spread over (the shot's, else the state's). The median is
 -- cached until a read changes the ring; the published server share moves
@@ -614,7 +761,7 @@ function SwingTimer:ApplyQuickShots()
   local raw, mul = self._rawDur, self._qsMul or 1
   if raw and raw > 0 and mul > 0 then
     local pure = (self._shareServer or SEED_SHARE_SERVER) * raw
-    r.swingDuration = raw + pure / mul - pure
+    r.swingDuration = raw + pure / mul - pure + (self._wuShift or 0)
   end
   self:ApplyWindupEstimate(r.swingDuration)
 end
@@ -678,7 +825,10 @@ end
 function SwingTimer:OnAutoShotSent(event, unit, target, castGUID, spellID)
   if unit ~= "player" then return end
   local P = Nock.Flavor.Plain
-  if P(spellID) ~= Nock.Spells.AUTO_SHOT then return end
+  if P(spellID) ~= Nock.Spells.AUTO_SHOT then
+    if SwingTimer.CastLetsShotThrough(spellID) then self._throughCastAt = GetTime() end
+    return
+  end
   local now = GetTime()
   self._lastPressAt = now
   local guid = P(castGUID)
@@ -733,15 +883,86 @@ function SwingTimer:CheckShotModels(now)
   end
 end
 
+-- Pure-ish: does Auto Shot keep winding up and firing through this cast?
+-- By id, then by name (ranks are separate spells on Forever).
+function SwingTimer.CastLetsShotThrough(spellId, name)
+  local S, P = Nock.Spells, Nock.Flavor.Plain
+  spellId, name = P(spellId), P(name)
+  local info = Nock.API and Nock.API.SpellInfo
+  if type(name) ~= "string" and spellId and info then name = P((info(spellId))) end
+  for _, key in ipairs(THROUGH_CASTS) do
+    local id = S[key]
+    if id then
+      if spellId == id then return true end
+      if type(name) == "string" and info and P((info(id))) == name then return true end
+    end
+  end
+  return false
+end
+
 -- Whether a shot can start its wind-up now, from what the client says
 -- (WeaponSwingTimer's CanBeginAutoVisual): auto on, standing on the ground,
 -- no cast in flight, the target in range, there and alive. Unknown is no
 -- evidence against.
+-- A press that went through: the shot comes a wind-up after it. When that
+-- is SOONER than the bar's shot (the reload's end, or a held wind-up's), the
+-- fill glides onto it (Nock.AutoShotHoldStep's pressDue). A later one changes
+-- nothing: the fill is never slowed for it. AppelSwingsForever's PressesTick
+-- (with permission), on Nock's state.
+function SwingTimer:PressDue(through, now)
+  local r = Nock.state.ranged
+  if r.swingStart <= 0 or r.swingDuration <= 0 or through < r.swingStart then return end
+  local lag = self._pressLag
+  local shot = through + pureWindup() + PRESS_SHOW + lag.v
+  local cur = r.shotEta or (r.swingStart + r.swingDuration)
+  if shot <= now or shot > cur - 0.03 then return end
+  self._pressDue, self._pressDueS, self._pressLagV = shot, r.swingStart, lag.v
+  pushWindup(self, { t = now, ev = "PRESS_DUE", pressAt = through, predicted = shot, lag = lag.v,
+                     swingRemaining = r.swingRemaining })
+end
+
+-- At a ranged shot: how far off the press's shot estimate was, learned
+-- into the press lag (AppelSwingsForever's LearnShot).
+function SwingTimer:LearnPressShot(now)
+  local due = self._pressDue
+  self._pressDue, self._pressDueS = nil, nil
+  if not due or math.abs(now - due) > 0.1 then return end
+  local lag = self._pressLag
+  Learn(lag, now - due + (self._pressLagV or lag.v))
+  pushWindup(self, { t = now, ev = "PRESS_LAG", err = now - due, lag = lag.v })
+end
+
+-- A haste edge (Rapid Fire cast or gone) moves the not-yet-begun wind-up of
+-- the running reload by `by` seconds; the reload part keeps its length.
+function SwingTimer:ShiftWindup(by, ev, now)
+  self._wuShift = (self._wuShift or 0) + by
+  self:ApplyQuickShots()
+  pushWindup(self, { t = now, ev = ev, shift = by, swingRemaining = Nock.state.ranged.swingRemaining })
+end
+
+-- Rapid Fire cast: a wind-up that hasn't begun runs hasted (the running
+-- reload keeps its length); its end is checked from TickHold.
+function SwingTimer:RapidFireCast(now)
+  self._rfEndAt = now + RF_DURATION
+  local r = Nock.state.ranged
+  local pure = pureWindup()
+  if r.swingStart > 0 and r.swingDuration > 0 and now < r.swingStart + r.swingDuration - pure then
+    local by = pure / RF_HASTE - pure
+    self._rfShift, self._rfShiftS = by, r.swingStart
+    self:ShiftWindup(by, "RF_CAST", now)
+  end
+end
+
 function SwingTimer:HoldReady()
   local st = Nock.state
   local r, c = st.ranged, st.context
   if not r.repeating or c.moving or c.airborne then return false end
-  if r.targetInRange == false or st.player.casting then return false end
+  -- Losing control (polymorph, fear, stun) counts as moving: Auto Shot can't
+  -- wind up then (AppelSwingsForever's rule).
+  if c.controlLost then return false end
+  if r.targetInRange == false then return false end
+  local cast = st.player.casting
+  if cast and not SwingTimer.CastLetsShotThrough(cast.spellId, cast.name) then return false end
   local P = Nock.Flavor.Plain
   if _G.UnitExists and P(UnitExists("target")) == false then return false end
   if _G.UnitIsDeadOrGhost and P(UnitIsDeadOrGhost("target")) == true then return false end
@@ -753,6 +974,14 @@ end
 function SwingTimer:TickHold(now)
   local st = Nock.state
   local r, c = st.ranged, st.context
+  -- a held-back switch-off Auto Shot did not undo: it was real
+  if self._flickerOffAt and now - self._flickerOffAt > AUTO_FLICKER then
+    self:STOP_AUTOREPEAT_SPELL(nil, self._flickerOffAt)
+  end
+  -- a move start that settled: it counts, from when it happened
+  if self._startPendingAt and now - self._startPendingAt >= MOVE_SETTLE then
+    self:PLAYER_STARTED_MOVING(nil, self._startPendingAt)
+  end
   if c.airborne and c.airborneAt and now - c.airborneAt >= JUMP_GRACE then
     local f = nil
     if _G.IsFalling then f = Nock.Flavor.Plain(IsFalling()) end
@@ -761,10 +990,37 @@ function SwingTimer:TickHold(now)
       if not self._moving then c.stoppedAt, self._stoppedAt = now, now end
     end
   end
+  -- Rapid Fire ran out: a wind-up not begun yet runs at the slower speed.
+  if self._rfEndAt and now >= self._rfEndAt then
+    self._rfEndAt = nil
+    local pure = pureWindup()
+    if r.swingStart > 0 and now < r.swingStart + r.swingDuration - pure then
+      -- This reload's wind-up was hasted by the cast: undo exactly that. A
+      -- reload reported under Rapid Fire carries the haste in its own number.
+      local undo = (self._rfShiftS == r.swingStart) and -self._rfShift or (pure * RF_HASTE - pure)
+      self:ShiftWindup(undo, "RF_END", now)
+    end
+    self._rfShift, self._rfShiftS = nil, nil
+  end
+  -- A doubted switch-off (the weave macro's): a shot proves it on; with none
+  -- in time, standing, and the client not saying it's on, it was real.
+  local doubt = self._doubtOffAt
+  if doubt then
+    if self._shotAt and self._shotAt > doubt then
+      self._doubtOffAt = nil
+    else
+      local due = math.max(r.swingStart + r.swingDuration, doubt, self._stoppedAt or 0)
+      if not (self._moving or (st.player.inCombat and now < due + DOUBT_WAIT) or ClientAutoOn() == true) then
+        self._doubtOffAt = nil
+        self:STOP_AUTOREPEAT_SPELL(nil, now)
+      end
+    end
+  end
   if next(self._pending) then
     local through
+    local wait = PressOk()
     for guid, at in pairs(self._pending) do
-      if now - at >= PRESS_OK then
+      if now - at >= wait then
         self._pending[guid] = nil
         if not through or at > through then through = at end
       end
@@ -772,6 +1028,7 @@ function SwingTimer:TickHold(now)
     if through and r.repeating and not c.moving and not c.airborne then
       r.pressThroughAt = through
       pushWindup(self, { t = now, ev = "PRESS_THROUGH", pressAt = through, swingRemaining = r.swingRemaining })
+      self:PressDue(through, now)
     end
   end
   -- A press that went through is the client's own word that the shot
@@ -780,8 +1037,9 @@ function SwingTimer:TickHold(now)
   local ready = self:HoldReady()
   local pa = r.pressThroughAt
   if not ready and pa and not (c.moving or c.airborne) and now - pa <= (r.windup or 0) + PRESS_OK then ready = true end
+  local due = (self._pressDueS == r.swingStart) and self._pressDue or nil
   local rem, held, eta = Nock.AutoShotHoldStep(self._hold, r.swingStart, r.swingDuration, r.windup, now,
-                                               ready, pa, rttNow() / 2)
+                                               ready, pa, rttNow() / 2, due)
   if r.swingStart <= 0 then rem = r.swingRemaining end
   r.displayRemaining, r.held, r.shotEta = rem, held, eta
 end
@@ -894,6 +1152,14 @@ function SwingTimer:RestoreWindupReads()
   local list = type(saved) == "table" and saved[self._onKey or "any"] or nil
   self._onReads = cleanRatios(list, ON_READS, SHARE_MAX)
   self._onMedian = nil
+  -- The press lag outlives the session too (the table itself is saved).
+  local l = c.foreverPressLag
+  if not (type(l) == "table" and type(l.v) == "number" and type(l.n) == "number"
+          and l.v >= PRESS_LAG_RANGE[1] and l.v <= PRESS_LAG_RANGE[2]) then
+    l = self._pressLag or { v = 0, n = 0 }
+    c.foreverPressLag = l
+  end
+  self._pressLag = l
   self:ApplyWindupEstimate()
 end
 
@@ -951,6 +1217,26 @@ end
 
 function SwingTimer:START_AUTOREPEAT_SPELL()
   local now, r = GetTime(), Nock.state.ranged
+  -- the other half of a cast's flicker: Auto Shot never went off
+  if self._flickerOffAt then
+    self._flickerOffAt = nil
+    pushAutoRow(self, "AUTO_FLICKER", now)
+    return
+  end
+  -- Off and back on in the same frame (a macro's melee ability does that on
+  -- every press): the server never stopped, so nothing changes.
+  -- (AppelSwingsForever, with permission.)
+  if now == self._lastStopAt then
+    self._flipAt = now
+    if self._onBeforeStop then
+      r.repeating, self._autoOffAt = true, self._offBeforeStop
+      pushAutoRow(self, "AUTO_FLIP", now)
+      return
+    end
+  end
+  -- A doubted switch-off undone, or spam while it's already on.
+  self._doubtOffAt = nil
+  if r.repeating then return end
   r.repeating = true
   self._autoStartAt = now
   -- A pending switch-on read: idle bar, still, in range (UpdateWindupFromSwitchOn).
@@ -960,15 +1246,43 @@ function SwingTimer:START_AUTOREPEAT_SPELL()
   pushAutoRow(self, "AUTO_ON", now)
 end
 
-function SwingTimer:STOP_AUTOREPEAT_SPELL()
-  local r, now = Nock.state.ranged, GetTime()
+function SwingTimer:STOP_AUTOREPEAT_SPELL(event, at)
+  local r, now = Nock.state.ranged, at or GetTime()
+  -- A switch-off at a shot-through cast may be its flicker: held back until
+  -- AUTO_FLICKER says otherwise (TickHold commits it).
+  if not at and self._throughCastAt and math.abs(now - self._throughCastAt) <= CAST_NEAR then
+    self._flickerOffAt, self._autoOffAt = now, now   -- a FAILED_QUIET in this frame is still no retry
+    return
+  end
+  self._flickerOffAt = nil
+  if not at then
+    self._lastStopAt, self._onBeforeStop, self._offBeforeStop = now, r.repeating == true, self._autoOffAt
+    if self:DoubtOff(now) then return end
+  end
   r.repeating = false
   self._switchOn = nil
   -- A FAILED_QUIET in this frame was the switch-off, not a retry.
   self._autoOffAt = now
   if r.retryAt == now then r.retryAt, r.retryShotAt = nil, nil end
   if self._pending then for k in pairs(self._pending) do self._pending[k] = nil end end
-  pushAutoRow(self, "AUTO_OFF", GetTime())
+  pushAutoRow(self, "AUTO_OFF", now)
+end
+
+-- AppelSwingsForever's DoubtOff (with permission), on Nock's state: only
+-- right after an off-and-on in one frame, in combat, with the target in
+-- reach and Auto Shot on before or shots coming. True = the switch-off is
+-- doubted and Auto Shot stays on (TickHold settles it).
+function SwingTimer:DoubtOff(now)
+  local r = Nock.state.ranged
+  if not Nock.state.player.inCombat then return false end
+  if not (self._flipAt and now - self._flipAt <= FLIP_NEAR) then return false end
+  if r.targetInRange == false then return false end
+  if r.swingDuration <= 0 or r.swingStart <= 0 then return false end
+  if not (self._onBeforeStop or (self._shotAt and now - self._shotAt <= r.swingDuration + 1.5)) then return false end
+  self._doubtOffAt = now
+  r.repeating = true
+  pushAutoRow(self, "AUTO_DOUBT", now)
+  return true
 end
 
 function SwingTimer:PLAYER_ENTER_COMBAT()
@@ -989,6 +1303,8 @@ function SwingTimer:PLAYER_ENTERING_WORLD()
   self._lastShotAt, self._lastHitAt = nil, nil
   self._windupStart, self._windupSd, self._windupEndAt, self._windupFromCast = nil, nil, nil, false
   self._lastCastAt, self._lastInterruptAt = nil, nil
+  self._flickerOffAt, self._throughCastAt, self._startPendingAt = nil, nil, nil
+  self._doubtOffAt, self._flipAt, self._pressDue, self._pressDueS = nil, nil, nil, nil
   self._feignAt, self._fdRestartAt = nil, nil
   local r, c = Nock.state.ranged, Nock.state.context
   r.retryAt, r.retryShotAt, r.pressThroughAt, r.held = nil, nil, nil, false
