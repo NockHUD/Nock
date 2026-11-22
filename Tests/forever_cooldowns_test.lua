@@ -611,6 +611,35 @@ do
   fire("PLAYER_DEAD")
   CD:Refresh()
   ok(st.cooldowns.Hawk.count == nil and st.cooldowns.ArcHawk.count == nil, "dying clears the tally")
+
+  -- Each hawk's remaining share for the tile bars: top = ends first.
+  local function near(a, b) return a and b and math.abs(a - b) < 1e-6 end
+  local CDs, l = CD.SummonShares, {}
+  local t, b = CDs(l, 10, 18)
+  ok(t == nil and b == nil, "shares: no hawk, nothing")
+  CD.SummonPush(l, 10, 18, 2)
+  t, b = CDs(l, 19, 18)
+  ok(near(t, 0.5) and b == nil, "shares: one hawk half spent, top only")
+  CD.SummonPush(l, 16, 18, 2)
+  t, b = CDs(l, 19, 18)
+  ok(near(t, 0.5) and near(b, 15 / 18), "shares: top = ends first, bottom = newer")
+  CD.SummonPush(l, 20, 18, 2)                 -- third cast replaces the oldest
+  t, b = CDs(l, 20, 18)
+  ok(near(t, 14 / 18) and near(b, 1), "a third cast: old bottom moves to top, new one full")
+  t, b = CDs(l, 34, 18)                       -- list {34, 38}: the 34 one just left
+  ok(near(t, 4 / 18) and b == nil, "the first-ending hawk gone: the other is top")
+  -- published on both hawk tiles beside the count
+  now = 7000
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 1293241)
+  CD:Refresh()
+  ok(near(st.cooldowns.Hawk.summonTop, 1) and st.cooldowns.Hawk.summonBottom == nil
+     and near(st.cooldowns.ArcHawk.summonTop, 1), "a cast publishes the top share on Hawk and ArcHawk")
+  now = 7009
+  CD:Refresh()
+  ok(near(st.cooldowns.Hawk.summonTop, 0.5), "the share drains with time")
+  now = 7019
+  CD:Refresh()
+  ok(st.cooldowns.Hawk.summonTop == nil and st.cooldowns.Hawk.count == nil, "expired: no share, no count")
 end
 
 -- Pet abilities (Forever/PetAbilities.lua): tracked from their record, shown

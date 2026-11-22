@@ -698,10 +698,12 @@ ok(raBars.delayHeader and raBars.delayHeader.hidden and raBars.delayHeader.hidde
    and raBars.reactDelayAnchor.hidden() == true and raBars.reactColorDelayHigh.hidden() == true, "react tabBars: delay look rows hidden on TBC")
 onlyKeys(raRange, { "rangeHeader", "rangeFinderFindingStyle" }, "react tabRange")
 onlyKeys(raGrid, { "gridHeader", "cdBoardReset", "gridNote", "reactConsumablesAlways", "rcustHeader",
-  "kcHeader", "reactKcProcGlow", "reactRaptorGoGlow", "kcActionBarGlow", "reactRangeTint", "reactTileDim", "reactManaTint", "gridIconZoom", "gridRow1Height", "gridRow1Fill", "gridRow1Width", "gridRow2Height", "gridRow2Width", "gridGcdSwipe", "reactHideUnlearned", "gridStingGrey",
+  "kcHeader", "reactKcProcGlow", "reactRaptorGoGlow", "kcActionBarGlow", "reactRangeTint", "reactTileDim", "reactManaTint", "gridIconZoom", "gridRow1Height", "gridRow1Fill", "gridRow1Width", "gridRow2Height", "gridRow2Width", "gridGcdSwipe", "reactHideUnlearned", "gridHawkBars", "gridStingGrey",
   "activeHeader", "reactActiveStyle", "reactActiveColor", "reactActiveSize", "reactActiveFit", "activePreview",
   "addHeader", "addType", "addId", "addProc", "addLabel", "addBtn" },
   "react tabGrid", { "rcd_", "rcust_" })
+ok(raGrid.gridHawkBars and raGrid.gridHawkBars.type == "toggle" and raGrid.gridHawkBars.hidden() == true,
+   "react tabGrid: Hawk bars on the tile exists, hidden on TBC")
 
 -- Per-HUD active-highlight styling (2026-08-31): Style / Color / Size / Fit on
 -- each grid's tab, writing that HUD's own keys. KC's override toggle stays.

@@ -749,6 +749,21 @@ function Cooldowns.SummonCount(list, now)
   return #list
 end
 
+-- Pure: each guardian's remaining share of its life (0..1) for the tile
+-- bars: the first to end (top) and the next (bottom), nil when absent.
+-- Prunes ended stamps like SummonCount.
+local function summonShare(e, now, life)
+  if not e then return nil end
+  local v = (e - now) / life
+  if v < 0 then v = 0 elseif v > 1 then v = 1 end
+  return v
+end
+function Cooldowns.SummonShares(list, now, life)
+  local n = Cooldowns.SummonCount(list, now)
+  if n == 0 or not life or life <= 0 then return nil, nil end
+  return summonShare(list[1], now, life), summonShare(list[2], now, life)   -- no closure: runs every tick
+end
+
 -- The summon a cast belongs to: by id, else by name (ranks are separate spells).
 local function summonOf(spellID, id)
   local defs = Nock.Spells and Nock.Spells.SUMMONS
@@ -770,9 +785,14 @@ local function publishSummons(self, now)
     local d = defs[i]
     local list = self._summons and self._summons[d.id]
     local n = list and Cooldowns.SummonCount(list, now) or 0
+    local top, bottom
+    if n > 0 then top, bottom = Cooldowns.SummonShares(list, now, d.life) end
     for j = 1, #d.tiles do
       local s = Nock.state.cooldowns[d.tiles[j]]
-      if s then s.count = (n > 0) and n or nil end
+      if s then
+        s.count = (n > 0) and n or nil
+        s.summonTop, s.summonBottom = top, bottom   -- the tile bars (gridHawkBars)
+      end
     end
   end
 end

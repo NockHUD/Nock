@@ -348,6 +348,7 @@ function ReactCooldownsView:Rebuild()
       slot._lastCount      = nil
       slot.cdText:SetText("")
       slot.countText:SetText("")
+      Nock.UI.SetSlotHawkBars(slot, nil)
       slot.topText:SetText("")
       Nock.UI.SetIconHighlight(slot, nil)
       Nock.UI.SetIconInsetGlow(slot, nil)
@@ -560,7 +561,11 @@ function ReactCooldownsView:Refresh(state)
           end
         end
 
-        local countTxt = (cd.count and cd.count > 0) and tostring(cd.count) or ""
+        -- Summon Hawk's tile bars (gridHawkBars, Forever): one bar per hawk
+        -- in place of the count.
+        local hawkBars = p.gridHawkBars == true and Nock.Flavor and Nock.Flavor.forever and cd.summonTop ~= nil
+        Nock.UI.SetSlotHawkBars(slot, hawkBars and cd.summonTop or nil, cd.summonBottom)
+        local countTxt = (not hawkBars and cd.count and cd.count > 0) and tostring(cd.count) or ""
         if countTxt ~= slot._lastCount then
           slot.countText:SetText(countTxt)
           slot._lastCount = countTxt

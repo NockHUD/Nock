@@ -265,7 +265,7 @@ L.TABS = {
     path = "hud.react.tabGrid",
     cards = {
       { key = "cooldownBoardCard", name = "Cooldown grid", forever = true, board = "cooldowns", icon = { glyph = "stack" }, desc = "Drag tiles to reorder, click the catalog to add, or type a spell name or ID.", actions = { "cdBoardReset" }, rows = { "cdBoardReset" } },
-      { key = "gridCard", name = "Grid", icon = { spell = C.KILL_COMMAND }, rows = { "reactConsumablesAlways", "reactKcProcGlow", "reactRaptorGoGlow", "kcActionBarGlow", "gridGcdSwipe", "reactHideUnlearned", "gridStingGrey" } },
+      { key = "gridCard", name = "Grid", icon = { spell = C.KILL_COMMAND }, rows = { "reactConsumablesAlways", "reactKcProcGlow", "reactRaptorGoGlow", "kcActionBarGlow", "gridGcdSwipe", "reactHideUnlearned", "gridHawkBars", "gridStingGrey" } },
       { key = "tintsCard", name = "Tints", icon = { glyph = "palette" }, advanced = true, rows = { "reactRangeTint", "reactTileDim", "reactManaTint" } },
       { key = "iconsCard", name = "Icons", icon = { glyph = "expand" }, advanced = true, desc = "Tile size, and how the spell art sits in each tile.", rows = { "gridIconZoom", "gridRow1Height", "gridRow1Fill", "gridRow1Width", "gridRow2Height", "gridRow2Width" } },
       { key = "activeHighlightCard", name = "Active highlight", icon = { glyph = "sparkle" }, rows = { "reactActiveStyle", "reactActiveColor", "reactActiveSize", "reactActiveFit", "activePreview" } },

@@ -1080,6 +1080,8 @@ function Nock.UI.EnsureGcdSwipe(slot)
   if g.SetDrawBling then g:SetDrawBling(false) end
   if g.SetSwipeColor then g:SetSwipeColor(0, 0, 0, 0.55) end
   g.noCooldownCount = true   -- OmniCC & co: no numbers on a GCD
+  -- made while the hawk bars show: off like the cooldown swipe (SetSlotHawkBars)
+  if slot.hawkBars and slot.hawkBars.on then g:SetAlpha(0) end
   slot.gcdCd = g
   return g
 end
@@ -1939,6 +1941,96 @@ function Nock.UI.IconBarFillWidth(barW, ratio, e, dev)
   local inner = (tonumber(barW) or 0) - 2 * (e or 1)
   if ratio < 0 then ratio = 0 elseif ratio > 1 then ratio = 1 end
   return math.max(0.01, Nock.UI.DeviceRound(ratio * inner, dev))
+end
+
+-- Summon Hawk's tile bars (gridHawkBars, Forever): the widths of each hawk's
+-- remaining part over an icon `innerW` wide, on whole device pixels (`dev` =
+-- device pixels per unit). 0 for an absent hawk. Pure.
+function Nock.UI.HawkBarWidths(innerW, top, bottom, dev)
+  local w = tonumber(innerW) or 0
+  local function one(share)
+    if not share then return 0 end
+    if share < 0 then share = 0 elseif share > 1 then share = 1 end
+    return Nock.UI.DeviceRound(share * w, dev)
+  end
+  return one(top), one(bottom)
+end
+
+-- Paint the hawk bars on a grid slot: the top half for the hawk that ends
+-- first, the bottom half for the next, each a strong gold over the remaining
+-- part and a dark shade over the spent part. They draw on their own layer
+-- ABOVE the cooldown and GCD swipes (user 2026-11-22: the swipes ran over
+-- the bars), with the tile's text raised above them. `top` nil hides them
+-- all. While they show, the cooldown and GCD swipes are faded out (alpha,
+-- so their timing keeps running and returns untouched; user 2026-11-22).
+-- Made on first use; a frame whose drawn widths did not change touches
+-- nothing.
+-- Tuned with the user in the browser tuner (2026-11-22): gold #ffcc4d at
+-- 0.70, shade 0.55, a 1 px divider between the halves.
+local HAWK_REMAIN = { 1, 204 / 255, 77 / 255, 0.70 }
+local HAWK_SPENT  = { 0, 0, 0, 0.55 }
+local HAWK_DIVIDER = { 0, 0, 0, 1 }
+local function hawkSwipes(slot, a)
+  if slot.cooldown then slot.cooldown:SetAlpha(a) end
+  if slot.gcdCd then slot.gcdCd:SetAlpha(a) end
+end
+function Nock.UI.SetSlotHawkBars(slot, top, bottom)
+  local hb = slot.hawkBars
+  if top == nil then
+    if hb and hb.on then
+      hb.topRem:Hide(); hb.topSpent:Hide(); hb.botRem:Hide(); hb.botSpent:Hide(); hb.div:Hide()
+      hb.on = false
+      hawkSwipes(slot, 1)
+    end
+    return
+  end
+  if not hb then
+    local layer = CreateFrame("Frame", nil, slot)
+    layer:SetAllPoints(slot.icon)
+    local base = slot.cooldown and slot.cooldown:GetFrameLevel() or 0
+    layer:SetFrameLevel(base + 1)
+    local tl = slot.cdText and slot.cdText:GetParent()
+    if tl and tl:GetFrameLevel() <= base + 1 then tl:SetFrameLevel(base + 2) end
+    local function mk(sub, col)
+      local t = layer:CreateTexture(nil, "ARTWORK", nil, sub)
+      t:SetColorTexture(col[1], col[2], col[3], col[4])
+      if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+      if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+      t:Hide()
+      return t
+    end
+    hb = { topRem = mk(4, HAWK_REMAIN), topSpent = mk(3, HAWK_SPENT),
+           botRem = mk(4, HAWK_REMAIN), botSpent = mk(3, HAWK_SPENT), div = mk(5, HAWK_DIVIDER),
+           on = false, layer = layer }
+    slot.hawkBars = hb
+  end
+  local icon = slot.icon
+  local iw, ih = icon:GetWidth() or 0, icon:GetHeight() or 0
+  local dev = (Nock.UI.PixelScale and Nock.UI.PixelScale(slot)) or 1
+  local w1, w2 = Nock.UI.HawkBarWidths(iw, top, bottom, dev)
+  local h1 = Nock.UI.DeviceRound(ih / 2, dev)
+  local w2k = bottom and w2 or -1
+  if hb.on and hb.w1 == w1 and hb.w2 == w2k and hb.iw == iw and hb.ih == ih then return end
+  if not hb.on then hawkSwipes(slot, 0) end
+  hb.on, hb.w1, hb.w2, hb.iw, hb.ih = true, w1, w2k, iw, ih
+  local function half(rem, spent, y, h, wRem, shown)
+    if not shown then rem:Hide(); spent:Hide(); return end
+    rem:ClearAllPoints(); spent:ClearAllPoints()
+    rem:SetPoint("TOPLEFT", icon, "TOPLEFT", 0, -y)
+    spent:SetPoint("TOPLEFT", icon, "TOPLEFT", wRem, -y)
+    rem:SetHeight(h); spent:SetHeight(h)
+    if wRem > 0 then rem:SetWidth(wRem); rem:Show() else rem:Hide() end
+    if iw - wRem > 0 then spent:SetWidth(iw - wRem); spent:Show() else spent:Hide() end
+  end
+  half(hb.topRem, hb.topSpent, 0, h1, w1, true)
+  half(hb.botRem, hb.botSpent, h1, ih - h1, w2, bottom ~= nil)
+  -- the divider: one device pixel, the top half's last row
+  local px = 1 / dev
+  hb.div:ClearAllPoints()
+  hb.div:SetPoint("TOPLEFT", icon, "TOPLEFT", 0, -(h1 - px))
+  hb.div:SetHeight(px)
+  hb.div:SetWidth(iw)
+  hb.div:Show()
 end
 
 -- Anchor `region` inside `frame` by exactly one device pixel (the PixelBackdrop

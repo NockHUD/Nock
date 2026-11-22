@@ -789,6 +789,7 @@ Nock.Defaults = {
     gridIconZoom           = 8,
     gridGcdSwipe           = false,     -- a light GCD swipe on tiles whose spell is on the GCD (Blizzard's bar look)
     reactHideUnlearned     = false,     -- Forever: a class spell not yet trained is left out of the grid (off: shown greyed)
+    gridHawkBars           = false,     -- Forever: Summon Hawk's tile shows one bar per hawk instead of the count
     gridStingGrey          = false,     -- Forever: a sting's tile greyed until the sting is on the target, its swipe draining
     reactTileDim           = false,     -- a tile on cooldown or not usable: desaturated at 60% (the WA's condition 1)
     reactManaTint          = false,     -- a tile whose spell lacks mana: blue + desaturated (the WA's condition 4)

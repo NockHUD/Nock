@@ -7277,6 +7277,14 @@ local function buildOptionsTable()
       get = get,
       set = function(_, v) visualsSet(_, "reactHideUnlearned", v) end,
     }
+    gridArgs.gridHawkBars = {
+      type = "toggle", name = "Hawk bars on the tile",
+      desc = "Summon Hawk's tile shows one bar per hawk instead of the count: the top half is the hawk that leaves first, the bottom half the newer one, each draining over its 18 seconds. A hawk that dies early keeps its bar until its time is up (the game does not say).",
+      order = 69.565, width = "full", disabled = notReact,
+      hidden = function() return not (Nock.Flavor and Nock.Flavor.forever) end,
+      get = function() return Nock.db.profile.gridHawkBars == true end,
+      set = function(_, v) visualsSet(_, "gridHawkBars", v and true or false) end,
+    }
     gridArgs.gridStingGrey = {
       type = "toggle", name = "Sting tiles: grey until applied",
       desc = "A sting's tile is greyed out while your sting is not on the target and lights in full colour the moment it lands. Its swipe then drains as the sting runs out instead of filling like a cooldown. The timer stays the client's own.",
