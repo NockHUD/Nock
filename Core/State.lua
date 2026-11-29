@@ -308,6 +308,7 @@ Nock.state = {
     face         = 1,
     overshot     = false,
     legOutBack   = 0,     -- the backpedal's own learned out leg
+    legOutKick   = 0,     -- a kicked leg's own (Strider Kick)
   },
   -- "Shot Bars" scrolling timeline (Fluffy-style). Written by ShotPredictor,
   -- read by the ShotBars view. Arrays are reused in place (no per-tick alloc):

@@ -44,6 +44,26 @@ local function lines(text)
   return out
 end
 
+-- Pure: true when either body of a bind clicks a Movement Pad button.
+function KB.ClicksPad(bind)
+  if type(bind) ~= "table" then return false end
+  for _, which in ipairs({ "down", "up" }) do
+    for _, line in ipairs(lines(bind[which])) do
+      if line:match("^/click%s+MovePad%w+") then return true end
+    end
+  end
+  return false
+end
+
+-- Pure: the names of the binds that click the pad, in list order.
+function KB.PadClashes(list)
+  local out = {}
+  for i, b in ipairs(list or {}) do
+    if KB.ClicksPad(b) then out[#out + 1] = tostring(b.name or ("#" .. i)) end
+  end
+  return out
+end
+
 -- Pure: the first spell (or item) a body casts: /cast or /use, conditions,
 -- a leading ! and any later ; clause dropped. nil when it casts nothing.
 function KB.FirstSpell(text)

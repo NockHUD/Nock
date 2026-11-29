@@ -26,3 +26,5 @@ _G["BINDING_NAME_CLICK NockAspectRingButton:LeftButton"] = forever and "Aspect r
 _G["BINDING_NAME_CLICK NockTrackingWheelButton:LeftButton"] = forever and "Tracking wheel (hold)" or "Tracking wheel (WoW Forever)"
 -- Weave key (Forever/WeaveKey.lua): hold runs you in and out, the release strikes or shoots.
 _G["BINDING_NAME_CLICK NockWeaveKey:LeftButton"] = forever and "Weave key (hold)" or "Weave key (WoW Forever)"
+-- The two-key style's out key (the entry above is its in key).
+_G["BINDING_NAME_CLICK NockWeaveKey:out"] = forever and "Weave key: out (hold)" or "Weave key: out (WoW Forever)"

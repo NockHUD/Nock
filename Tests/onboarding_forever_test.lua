@@ -53,7 +53,7 @@ local O = Nock.Onboarding
 
 local keys = {}
 for i, pg in ipairs(O.Pages) do keys[i] = pg.key end
-ok(table.concat(keys, ",") == "start,welcome,showHud,hud,range,weave,weaveKey,weaveKeyBind,corners,warnings,cues,ring,qol,done", "page order, got " .. table.concat(keys, ","))
+ok(table.concat(keys, ",") == "start,welcome,showHud,hud,range,weave,weaveKey,weaveKeyBind,weaveKeyBindOut,corners,warnings,cues,ring,qol,done", "page order, got " .. table.concat(keys, ","))
 
 -- The HUD on/off page: Nock HUD (recommended) or No HUD; with the HUD off the
 -- pages that only dress the cluster are skipped, the weave pages are not.
@@ -230,6 +230,24 @@ kp.options[3].apply(P)
 kp.options[1].apply(P)
 ok(P.weaveKeyEnabled == false and P.weaveKeyMacroDown == "" and kp.options[1].isSelected(P), "macros card: mode off, bodies untouched")
 ok(kp.message == "NOCK_WEAVEKEY_CHANGED" and bp.message == "NOCK_WEAVEKEY_CHANGED", "both pages tell the module")
+-- Two keys: the fourth card, and the out-key bind page only in that style.
+local ob
+for _, pg in ipairs(O.Pages) do if pg.key == "weaveKeyBindOut" then ob = pg end end
+P.weaveHelperEnabled, P.weaveKeyEnabled, P.weaveKeyStyle, P.weaveKeyMacroDown, P.weaveKeyMacroUp = true, false, nil, nil, nil
+ok(kp.options[4].value == "two" and not kp.options[4].isSelected(P) and O:IsPageVisible(ob) == false, "two keys card present, off by default; no out page")
+kp.options[4].apply(P)
+ok(P.weaveKeyEnabled == true and P.weaveKeyStyle == "two" and kp.options[4].isSelected(P)
+  and not kp.options[2].isSelected(P) and not kp.options[3].isSelected(P), "two keys card: mode on, style two, the only selected key card")
+ok(O:IsPageVisible(bp) == true and O:IsPageVisible(ob) == true and ob.message == "NOCK_WEAVEKEY_CHANGED", "both bind pages show in the two-key style")
+ob.keyCapture.set(P, "SHIFT-E")
+ok(P.weaveKeyOut == "SHIFT-E", "out capture stores the key")
+ob.keyCapture.set(P, "")
+ok(P.weaveKeyOut == nil, "clearing the out capture unsets it")
+kp.options[2].apply(P)
+ok(P.weaveKeyStyle == "one" and kp.options[2].isSelected(P) and O:IsPageVisible(ob) == false, "weave key card: back to one key, the out page leaves")
+kp.options[4].apply(P); kp.options[3].apply(P)
+ok(P.weaveKeyStyle == "one" and kp.options[3].isSelected(P), "empty card is a one-key card")
+P.weaveKeyEnabled, P.weaveKeyStyle, P.weaveKeyMacroDown, P.weaveKeyMacroUp = false, nil, nil, nil
 
 print(("onboarding_forever: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

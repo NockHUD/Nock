@@ -36,13 +36,22 @@ Q.WEAVE = {
     master = "utilities.weaveKey.weaveKeyEnabled",
     rows = {
       { "utilities.weaveKey.weaveKey" },
+      { "utilities.weaveKey.weaveKeyStyle" },
+      { "utilities.weaveKey.weaveKeyOut" },
       { "utilities.weaveKey.weaveKeyMovePad" },
+      { "utilities.weaveKey.weaveKey2Pad" },
       { "utilities.weaveKey.weaveKeyErrors" },
       { "utilities.weaveKey.weaveKeyReport" },
       { "utilities.weaveKey.weaveKeyMacroDown", adv = true },
       { "utilities.weaveKey.weaveKeyResetDown", adv = true },
       { "utilities.weaveKey.weaveKeyMacroUp", adv = true },
       { "utilities.weaveKey.weaveKeyResetUp", adv = true },
+      { "utilities.weaveKey.weaveKey2InTitle", adv = true },
+      { "utilities.weaveKey.weaveKey2InDown", adv = true },
+      { "utilities.weaveKey.weaveKey2InUp", adv = true },
+      { "utilities.weaveKey.weaveKey2OutTitle", adv = true },
+      { "utilities.weaveKey.weaveKey2OutDown", adv = true },
+      { "utilities.weaveKey.weaveKey2OutUp", adv = true },
     } },
   { key = "macros", name = "Macros", icon = "text",
     hidden = function(p) return p.weaveKeyEnabled == true end,
@@ -138,6 +147,9 @@ function Q.WeaveStatus(p, env)
     local bound = (p.weaveKey ~= nil and p.weaveKey ~= "") and p.weaveKey or env.bindingKey
     local pr = {}
     if not bound then pr[#pr + 1] = { "BIND A KEY", "No key is bound." } end
+    if p.weaveKeyStyle == "two" and (p.weaveKeyOut == nil or p.weaveKeyOut == "") then
+      pr[#pr + 1] = { "BIND THE OUT KEY", "No key is bound for the way out." }
+    end
     if env.movePad == false then pr[#pr + 1] = { "NO MOVEMENT PAD", "The Movement Pad is not available on this client: the key cannot run you." } end
     if #pr > 0 then out.key = attention(pr)
     else out.key = card("ready", "READY", "Key: " .. bound) end

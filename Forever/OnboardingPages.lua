@@ -174,7 +174,7 @@ Onboarding.Pages = {
     reveals = { "hud" },
     eyebrow = "Optional",
     title   = "Weave key",
-    blurb   = "One held key for the whole weave, or your own macros.",
+    blurb   = "Nock's key for the whole weave, on one key or two, or your own macros.",
     -- Weavers only, like the TBC macro page: a turret never presses it.
     visible = function(p) return p.weaveHelperEnabled ~= false end,
     message = "NOCK_WEAVEKEY_CHANGED",
@@ -190,12 +190,12 @@ Onboarding.Pages = {
         value = "key", label = "Weave key", tag = "Advanced",
         desc  = "Hold to run in, let go to strike, hold to run out, let go to shoot. Wants the camera flip.",
         icon  = function() return Onboarding.SpellIcon(Nock.Spells and Nock.Spells.RAPTOR_STRIKE) end,
-        isSelected = function(p) return p.weaveKeyEnabled == true and not ((p.weaveKeyMacroDown or "x") == "" and (p.weaveKeyMacroUp or "x") == "") end,
+        isSelected = function(p) return p.weaveKeyEnabled == true and p.weaveKeyStyle ~= "two" and not ((p.weaveKeyMacroDown or "x") == "" and (p.weaveKeyMacroUp or "x") == "") end,
         -- Turns the mode on; a body the user wrote stays exactly as typed, an
         -- unset one stays unset (= stock). Only two blank bodies from the
         -- Empty card are put back to stock, or the key would run nothing.
         apply      = function(p)
-          p.weaveKeyEnabled = true
+          p.weaveKeyEnabled, p.weaveKeyStyle = true, "one"
           if p.weaveKeyMacroDown == "" and p.weaveKeyMacroUp == "" then p.weaveKeyMacroDown, p.weaveKeyMacroUp = nil, nil end
         end,
       },
@@ -203,8 +203,15 @@ Onboarding.Pages = {
         value = "empty", label = "Empty",
         desc  = "The key with both bodies blank, for lines of your own (Utilities, Weave key).",
         icon  = autoShotIcon,
-        isSelected = function(p) return p.weaveKeyEnabled == true and (p.weaveKeyMacroDown or "x") == "" and (p.weaveKeyMacroUp or "x") == "" end,
-        apply      = function(p) p.weaveKeyEnabled = true; p.weaveKeyMacroDown, p.weaveKeyMacroUp = "", "" end,
+        isSelected = function(p) return p.weaveKeyEnabled == true and p.weaveKeyStyle ~= "two" and (p.weaveKeyMacroDown or "x") == "" and (p.weaveKeyMacroUp or "x") == "" end,
+        apply      = function(p) p.weaveKeyEnabled, p.weaveKeyStyle = true, "one"; p.weaveKeyMacroDown, p.weaveKeyMacroUp = "", "" end,
+      },
+      {
+        value = "two", label = "Two keys", tag = "Advanced",
+        desc  = "One key runs you in with Raptor Strike queued; the other kicks, turns and runs you out, and its release shoots. Wants the camera flip.",
+        icon  = function() return Onboarding.SpellIcon(Nock.Spells and Nock.Spells.STRIDER_KICK) end,
+        isSelected = function(p) return p.weaveKeyEnabled == true and p.weaveKeyStyle == "two" end,
+        apply      = function(p) p.weaveKeyEnabled, p.weaveKeyStyle = true, "two" end,
       },
     },
   },
@@ -214,13 +221,28 @@ Onboarding.Pages = {
     eyebrow = "Optional",
     title   = "Weave key",
     blurb   = "The key to hold.",
-    body    = "Hold it on GO IN, let go on STRIKE, hold again on BACK OUT, let go on RELEASE. The camera flip turns you on the hit, so the same key runs you back out.\n\nBoth bodies the key runs are in the settings (Utilities, Weave key). A change made in combat lands when combat ends.",
+    body    = "One key: hold it on GO IN, let go on STRIKE, hold again on BACK OUT, let go on RELEASE. The camera flip turns you on the hit, so the same key runs you back out.\n\nTwo keys: this is the in key. Hold it on GO IN and let go in melee; the next page sets the key for the way out.\n\nThe bodies the keys run are in the settings (Utilities, Weave key). A change made in combat lands when combat ends.",
     visible = function(p) return p.weaveHelperEnabled ~= false and p.weaveKeyEnabled == true end,
     message = "NOCK_WEAVEKEY_CHANGED",
     keyCapture = {
       label = "Weave key",
       get = function(p) return p.weaveKey end,
       set = function(p, s) p.weaveKey = (s ~= "") and s or nil end,
+    },
+  },
+  {
+    key     = "weaveKeyBindOut",
+    kind    = "intro",
+    eyebrow = "Optional",
+    title   = "Out key",
+    blurb   = "The key for the way out.",
+    body    = "Press it in melee once the hit has landed: Strider Kick fires, the camera flip turns you away and you run out while you hold. Let go on RELEASE: you stop, turn back and the shot leaves.\n\nPressing it before the hit turns you away early and loses the Raptor Strike.",
+    visible = function(p) return p.weaveHelperEnabled ~= false and p.weaveKeyEnabled == true and p.weaveKeyStyle == "two" end,
+    message = "NOCK_WEAVEKEY_CHANGED",
+    keyCapture = {
+      label = "Out key",
+      get = function(p) return p.weaveKeyOut end,
+      set = function(p, s) p.weaveKeyOut = (s ~= "") and s or nil end,
     },
   },
   {
@@ -355,6 +377,9 @@ function Onboarding:BuildRecap()
     { "Range cues", joinOr(cues, "off") },
     { "Aspect ring key", (p.aspectRingKey or "") ~= "" and p.aspectRingKey or "not set" },
     { "Weaving", p.weaveHelperEnabled == false and "turret"
-        or (p.weaveKeyEnabled == true and ("helper on, weave key " .. (((p.weaveKey or "") ~= "") and p.weaveKey or "not set")) or "helper on, macros") },
+        or (p.weaveKeyEnabled ~= true and "helper on, macros")
+        or (p.weaveKeyStyle == "two" and ("helper on, two keys: in " .. (((p.weaveKey or "") ~= "") and p.weaveKey or "not set")
+              .. ", out " .. (((p.weaveKeyOut or "") ~= "") and p.weaveKeyOut or "not set")))
+        or ("helper on, weave key " .. (((p.weaveKey or "") ~= "") and p.weaveKey or "not set")) },
   }
 end

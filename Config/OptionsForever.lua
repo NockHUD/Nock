@@ -319,10 +319,11 @@ function F.CameraFlipPage()
   return { type = "group", name = "Camera flip", order = 13, args = args }
 end
 
--- Utilities -> Weave key (Forever/WeaveKey.lua): the optional one-key weave
--- beside the macro way. The TBC Weave Bind page's shape: mode, key, both
--- bodies as text with resets, the pad switch. Profile keys weaveKeyEnabled /
--- weaveKey / weaveKeyMacroDown / weaveKeyMacroUp.
+-- Utilities -> Weave key (Forever/WeaveKey.lua): the optional weave key
+-- beside the macro way, one-key or two-key style. The TBC Weave Bind page's
+-- shape: mode, key(s), the bodies as text with resets, the pad switch.
+-- Profile keys weaveKeyEnabled / weaveKeyStyle / weaveKey / weaveKeyOut /
+-- weaveKeyMacroDown / weaveKeyMacroUp / weaveKey2*.
 function F.WeaveKeyPage()
   local function WK() return Nock.WeaveKey end
   local function WM() return Nock.WeaveMacro end
@@ -333,38 +334,71 @@ function F.WeaveKeyPage()
     local d, u = WK().Bodies(p())
     return which == "down" and d or u
   end
+  local function two() return WK().Style(p()) == "two" end
+  local function notTwo() return not two() end
+  local function body2(slot) return WK().Bodies2(p())[slot] end
+  -- A key the weave key may take: not chat or the game menu, and in the
+  -- two-key style not the other weave key (the later binding would
+  -- silently replace the earlier one).
+  local function keyAllowed(v, other)
+    if not v or v == "" then return true end
+    local action = GetBindingAction and GetBindingAction(v)
+    if action == "OPENCHAT" or action == "OPENCHATSLASH" or action == "TOGGLEGAMEMENU" then
+      Nock:Print(("Weave key: refusing to override the '%s' key, you would lose chat or the game menu."):format(_G["BINDING_NAME_" .. action] or action))
+      return false
+    end
+    if two() and other and other ~= "" and v == other then
+      Nock:Print("Weave key: the in key and the out key cannot be the same key.")
+      return false
+    end
+    -- Utilities > Key binds: two override bindings on one key fight.
+    local KB = Nock.KeyBinds
+    local owner = KB and KB.KeyOwner(KB.List(p()), v, nil, nil)
+    if owner then
+      Nock:Print(("Weave key: %s is already the key of the bind \"%s\" (Utilities > Key binds)."):format(v, owner:sub(6)))
+      return false
+    end
+    return true
+  end
   local args = {
     intro = {
       type = "description", order = 1, fontSize = "medium",
-      name = "Two ways to weave. Macros: your own Raptor Strike and Auto Shot macros with the camera lines, W does the running. Weave key: one held key runs you in, its release strikes, the next hold runs you out on the turned character, and the last release shoots. Both use the melee bar's words and the camera flip.\n",
+      name = "Two ways to weave. Macros: your own Raptor Strike and Auto Shot macros with the camera lines, W does the running. Weave key: Nock's key does the running. One key: hold to run in, let go to strike, hold to run out, let go to shoot. Two keys: one key runs you in with Raptor Strike queued, the other kicks, turns and runs you out, and its release shoots. All of them use the melee bar's words and the camera flip.\n",
     },
-    modeHeader = { type = "header", name = "Mode", desc = "Which way you weave.", order = 10 },
+    modeHeader = { type = "header", name = "Keys", desc = "The mode, the style and the keys.", order = 10 },
+    weaveKeyStyle = {
+      type = "select", name = "Style", order = 11.5, width = 1.1,
+      desc = "One key carries the whole weave on its two edges. Two keys split it: an in key (run in, Raptor Strike) and an out key (Strider Kick, turn, run out; its release shoots).",
+      values = { one = "One key", two = "Two keys" },
+      sorting = { "one", "two" },
+      disabled = off,
+      get = function() return WK().Style(p()) end,
+      set = function(_, v) p().weaveKeyStyle = (v == "two") and "two" or "one"; changed() end,
+    },
+    weaveKeyOut = {
+      type = "keybinding", name = "Out key", order = 12.5,
+      desc = "The key for the way out: press it in melee after the hit, hold while you run out, let go to shoot. Mouse buttons work too. Also under Nock in the game's Key Bindings.",
+      disabled = off, hidden = notTwo,
+      get = function() return p().weaveKeyOut or "" end,
+      set = function(_, v)
+        if not keyAllowed(v, p().weaveKey) then return end
+        p().weaveKeyOut = (type(v) == "string" and v ~= "") and v or nil
+        changed()
+      end,
+    },
     weaveKeyEnabled = {
-      type = "toggle", name = "Weave with one key", order = 11, width = "full",
+      type = "toggle", name = "Weave with Nock's key", order = 11, width = "full",
       desc = "Hold to run in, let go to strike, hold to run out, let go to shoot. Wants the camera flip on: without it the second hold runs you toward the target. Off, nothing is bound and your macros work as before.",
       get = function() return p().weaveKeyEnabled == true end,
       set = function(_, v) p().weaveKeyEnabled = v and true or false; changed() end,
     },
     weaveKey = {
-      type = "keybinding", name = "Weave key", order = 12,
+      type = "keybinding", name = function() return two() and "In key" or "Weave key" end, order = 12,
       desc = "The key to hold. Mouse buttons work too: click the box, then press the button. It overrides the key's normal action while the mode is on; a change made in combat applies when combat ends. Also under Nock in the game's Key Bindings.",
       disabled = off,
       get = function() return p().weaveKey or "" end,
       set = function(_, v)
-        if v and v ~= "" then
-          local action = GetBindingAction and GetBindingAction(v)
-          if action == "OPENCHAT" or action == "OPENCHATSLASH" or action == "TOGGLEGAMEMENU" then
-            Nock:Print(("Weave key: refusing to override the '%s' key, you would lose chat or the game menu."):format(_G["BINDING_NAME_" .. action] or action))
-            return
-          end
-          -- Utilities > Key binds: two override bindings on one key fight.
-          local KB = Nock.KeyBinds
-          local owner = KB and KB.KeyOwner(KB.List(p()), v, nil, nil)
-          if owner then
-            Nock:Print(("Weave key: %s is already the key of the bind \"%s\" (Utilities > Key binds)."):format(v, owner:sub(6)))
-            return
-          end
-        end
+        if not keyAllowed(v, p().weaveKeyOut) then return end
         p().weaveKey = (type(v) == "string" and v ~= "") and v or nil
         changed()
       end,
@@ -378,16 +412,25 @@ function F.WeaveKeyPage()
           return "|cffff9900The Movement Pad is not available on this client: the key cannot run you.|r"
         end
         if CF and CF.Enabled and not CF.Enabled(p()) then
-          return "|cffff9900Camera flip is off: the second hold runs you toward the target. Utilities > Camera flip.|r"
+          return two() and "|cffff9900Camera flip is off: the out key runs you toward the target. Utilities > Camera flip.|r"
+            or "|cffff9900Camera flip is off: the second hold runs you toward the target. Utilities > Camera flip.|r"
+        end
+        if two() and (p().weaveKeyOut or "") == "" then
+          return "|cffff9900No out key is set: the in key works alone, nothing runs you out.|r"
+        end
+        local KB = Nock.KeyBinds
+        local clash = KB and KB.PadClashes and WK().OwnsPad(p()) and KB.PadClashes(KB.List(p())) or {}
+        if #clash > 0 then
+          return ("|cffff9900The key bind \"%s\" clicks the Movement Pad: in a fight that turns the weave keys around (press stops, release runs) until combat ends.|r"):format(clash[1])
         end
         return "Camera flip on, Movement Pad loaded."
       end,
     },
-    bodiesHeader = { type = "header", name = "What the key runs", desc = "The press body and the release body, yours to edit.", order = 20 },
+    bodiesHeader = { type = "header", name = "What the key runs", desc = "The press body and the release body, yours to edit.", order = 20, hidden = two },
     weaveKeyMovePad = {
-      type = "toggle", name = "Movement pad", order = 21, width = "full",
+      type = "toggle", name = "Movement pad", order = 12.7, width = "full",
       desc = "Keep /click MovePadForward at the top of both bodies: the press starts the run, the release stops it. Off, the key only casts and you run on W.",
-      disabled = off,
+      disabled = off, hidden = two,
       get = function() return WM().HasMovePad(body("down")) or WM().HasMovePad(body("up")) end,
       set = function(_, v)
         local d, u = WK().Bodies(p())
@@ -400,28 +443,32 @@ function F.WeaveKeyPage()
       end,
     },
     weaveKeyMacroDown = {
-      type = "input", name = "Press", order = 22, width = "full", multiline = 3,
+      type = "input", order = 22, width = "full", multiline = 3,
+      name = function() return "Press" .. (WK().IsStock(body("down"), WK().STOCK_DOWN) and "" or "  (edited)") end,
       desc = "Runs on the key press. A cast here would go off before you arrive; keep it to the pad line.",
-      disabled = off,
+      disabled = off, hidden = two,
       get = function() return body("down") end,
       set = function(_, v) p().weaveKeyMacroDown = v or ""; changed() end,
     },
     weaveKeyResetDown = {
       type = "execute", name = "Reset press", order = 23, width = 0.8,
       desc = "Back to the stock press body.",
+      hidden = two,
       disabled = function() return off() or WK().IsStock(body("down"), WK().STOCK_DOWN) end,
       func = function() p().weaveKeyMacroDown = nil; changed() end,
     },
     weaveKeyMacroUp = {
-      type = "input", name = "Release", order = 24, width = "full", multiline = 6,
+      type = "input", order = 23.5, width = "full", multiline = 6,
+      name = function() return "Release" .. (WK().IsStock(body("up"), WK().STOCK_UP) and "" or "  (edited)") end,
       desc = "Runs when you let go. The stock order matters: Raptor Strike before /startattack (the ready swing must carry it), !Auto Shot as the last attack line (it wins the attack state). NockCamFlip() arms the turn away, NockCamFace() turns you back at range.",
-      disabled = off,
+      disabled = off, hidden = two,
       get = function() return body("up") end,
       set = function(_, v) p().weaveKeyMacroUp = v or ""; changed() end,
     },
     weaveKeyResetUp = {
-      type = "execute", name = "Reset release", order = 25, width = 0.8,
+      type = "execute", name = "Reset release", order = 23.7, width = 0.8,
       desc = "Back to the stock release body.",
+      hidden = two,
       disabled = function() return off() or WK().IsStock(body("up"), WK().STOCK_UP) end,
       func = function() p().weaveKeyMacroUp = nil; changed() end,
     },
@@ -441,6 +488,80 @@ function F.WeaveKeyPage()
       func = function() local m = Nock:GetModule("WeaveKey", true); if m and m.Command then m:Command("") end end,
     },
   }
+  -- The two-key style's macros card: the pad note, a quick fill, then the In
+  -- key and the Out key as a titled pair of boxes each. The pad line is
+  -- the engine's, never part of the text; the note says what it adds.
+  local W = Nock.OptionsWalk
+  local function meta(node, key, value) if W and W.SetMeta then W.SetMeta(node, key, value) end end
+  local function fill(kind)
+    local t = WK().Fill2(kind)
+    for _, slot in ipairs(WK().SLOTS2) do p()[WK().PROFILE2[slot]] = t[slot] end
+    changed()
+  end
+  meta(args.modeHeader, "icon", { glyph = "keyboard" })
+  args.weaveKey2Pad = {
+    type = "toggle", name = "Movement pad", order = 12.7, width = "full",
+    desc = "The keys run you through the game's Movement Pad: the first key down starts the run, the last key up stops it. Off, the keys only cast and turn, and you run on W.",
+    disabled = off, hidden = notTwo,
+    get = function() return WK().Pad2(p()) end,
+    set = function(_, v) p().weaveKey2Pad = v and true or false; changed() end,
+  }
+  args.weaveKey2FillHeader = { type = "header", name = "The macros", order = 24, hidden = notTwo,
+    desc = "Four short bodies, one per key edge. Quick fill writes all four; the boxes below are yours to edit." }
+  meta(args.weaveKey2FillHeader, "icon", { glyph = "text" })
+  meta(args.weaveKey2FillHeader, "segments", { label = "Quick fill", desc = "Replaces all four bodies; edit from there.", options = {
+    { "Stock", "Raptor Strike in, Strider Kick out", "weaveKey2FillStock" },
+    { "With trap", "stock plus Immolation Trap on the in release", "weaveKey2FillTrap" },
+    { "Empty", "four blank bodies, type your own", "weaveKey2FillEmpty" },
+  } })
+  args.weaveKey2PadNote = {
+    type = "description", order = 24.1, fontSize = "small", hidden = notTwo,
+    name = function()
+      if WK().Pad2(p()) then
+        return "Movement pad on: Nock adds " .. WK().PAD_LINE .. " in front of a body on the edge where your run starts or stops (the first key down, the last key up). It is not part of the text below, so the two keys can never leave you running."
+      end
+      return "Movement pad off: the keys only cast and turn, and you run on W."
+    end,
+  }
+  args.weaveKey2FillStock = { type = "execute", name = "Stock", order = 24.2, hidden = notTwo, disabled = off,
+    desc = "All four bodies back to stock: Raptor Strike on the way in, Strider Kick and the turn on the way out, the shot on the last release.",
+    func = function() fill("stock") end }
+  args.weaveKey2FillTrap = { type = "execute", name = "With trap", order = 24.3, hidden = notTwo, disabled = off,
+    desc = "Stock, plus Immolation Trap when you let go of the in key. The trap takes the weave's one global cooldown whenever it is ready, so that weave has no kick.",
+    func = function() fill("trap") end }
+  args.weaveKey2FillEmpty = { type = "execute", name = "Empty", order = 24.4, hidden = notTwo, disabled = off,
+    desc = "All four bodies blank, for lines of your own. The keys still run you while the Movement pad switch is on.",
+    func = function() fill("empty") end }
+  -- A full-width title row ahead of each pair of boxes. It names the key and
+  -- it ends the line before it: sized rows pack onto the previous row's line
+  -- wherever they fit, and on the Quickstarts page (rows copied without
+  -- their card headers) the boxes paired up with the button before them.
+  args.weaveKey2InTitle = { type = "description", order = 25, fontSize = "medium", hidden = notTwo,
+    name = "|cffffffffIn key|r  hold on GO IN to run at the target, let go in melee." }
+  args.weaveKey2OutTitle = { type = "description", order = 26, fontSize = "medium", hidden = notTwo,
+    name = "|cffffffffOut key|r  press after the hit to kick, turn and run out; let go on RELEASE to shoot." }
+  local BOX2 = {
+    { slot = "indown", key = "weaveKey2InDown", name = "Press (on GO IN)", order = 25.1, lines = 3,
+      desc = "Runs when you press the in key. Raptor Strike queues here for the first swing in reach." },
+    { slot = "inup", key = "weaveKey2InUp", name = "Release (in melee)", order = 25.2, lines = 3,
+      desc = "Runs when you let go of the in key. Empty in the stock flow: a trap or Mongoose Bite here takes the global cooldown the kick needs." },
+    { slot = "outdown", key = "weaveKey2OutDown", name = "Press (after the hit)", order = 26.1, lines = 3,
+      desc = "Runs when you press the out key, in melee and still facing the target. One global-cooldown ability fits in a weave: put the one you want first, a failed line ahead of it can swallow it. NockCamFlip(true) turns you away at once." },
+    { slot = "outup", key = "weaveKey2OutUp", name = "Release (on RELEASE)", order = 26.2, lines = 3,
+      desc = "Runs when you let go of the out key. !Auto Shot turns the ranged attack on, NockCamFace() turns you back, and the shot leaves once you face the target." },
+  }
+  -- Width 1.7: two boxes share a line (press left, release right) instead
+  -- of four full-width rows; the names carry the key and the moment because
+  -- a clustered row shows no description.
+  for _, bx in ipairs(BOX2) do
+    args[bx.key] = {
+      type = "input", order = bx.order, width = 1.7, multiline = bx.lines,
+      name = function() return bx.name .. (WK().IsStock(body2(bx.slot), WK().Stock2()[bx.slot]) and "" or "  (edited)") end,
+      desc = bx.desc, disabled = off, hidden = notTwo,
+      get = function() return body2(bx.slot) end,
+      set = function(_, v) p()[bx.key] = v or ""; changed() end,
+    }
+  end
   return { type = "group", name = "Weave key", order = 14, args = args }
 end
 
@@ -511,6 +632,7 @@ function F.KeyBindsPage()
           return
         end
         local owner = KB().KeyOwner(list(), v, KB().selected, p().weaveKey)
+        if not owner and p().weaveKeyStyle == "two" and p().weaveKeyOut == v then owner = "weave key" end
         if owner then
           say(("%s is already the %s."):format(v, owner == "weave key" and "weave key" or ("key of \"" .. owner:sub(6) .. "\"")))
           return
@@ -528,6 +650,14 @@ function F.KeyBindsPage()
         local label = _G["BINDING_NAME_" .. action] or action
         return ("|cffd9b866%s is also \"%s\" in the game's Key Bindings. Nock's bind wins while it's set.|r"):format(b.key, label)
       end,
+    },
+    kbPadClash = {
+      type = "description", order = 12.5, fontSize = "small",
+      hidden = function()
+        local WK = Nock.WeaveKey
+        return empty() or not (WK and WK.OwnsPad and WK.OwnsPad(p())) or not KB().ClicksPad(cur())
+      end,
+      name = "|cffff9900This bind clicks the Movement Pad while the two-key weave key runs it: in a fight that turns the weave keys around (press stops, release runs) until combat ends.|r",
     },
     kbDuplicate = {
       type = "execute", name = "Duplicate", order = 30, hidden = empty,

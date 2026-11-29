@@ -125,7 +125,8 @@ end
 function WeaveHelper:OnEnable()
   local legs = Nock.db and Nock.db.char and Nock.db.char.weaveLegs
   if legs and legs.v ~= LEGS_VERSION then legs = nil end   -- pre-v2 legs were shoot-edge legs
-  self.st = E.New(legs and legs.legIn, legs and legs.legOut, seed(), legs and legs.shootFrac, legs and legs.legOutBack)
+  self.st = E.New(legs and legs.legIn, legs and legs.legOut, seed(), legs and legs.shootFrac, legs and legs.legOutBack,
+    legs and legs.legOutKick)
   self:ApplyWindow()
   self._moving = (_G.IsPlayerMoving and _G.IsPlayerMoving() == true) or false
   self._samples = {}
@@ -137,6 +138,8 @@ function WeaveHelper:OnEnable()
   self:RegisterEvent("PLAYER_REGEN_ENABLED")
   self:RegisterEvent("PLAYER_STARTED_MOVING")
   self:RegisterEvent("PLAYER_STOPPED_MOVING")
+  -- The player's own Strider Kick keys a kicked out leg (E.Kick).
+  self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
   -- Spec §6 probe 3: does the client's melee-edge signal fire here? Counted,
   -- never used (the finder header says it never did).
   self.mhRangeEvents = 0
@@ -160,6 +163,14 @@ end
 function WeaveHelper:PLAYER_STOPPED_MOVING()
   self._moving = false
   E.SetMoving(self.st, false, GetTime())
+end
+
+-- Own casts are plain on Forever (the cooldown ledger relies on it); a
+-- secret or foreign spellID is never a kick.
+function WeaveHelper:UNIT_SPELLCAST_SUCCEEDED(event, unit, castGUID, spellID)
+  if unit ~= "player" or type(spellID) ~= "number" then return end
+  local kick = Nock.Spells and Nock.Spells.STRIDER_KICK
+  if kick and spellID == kick then E.Kick(self.st, GetTime()) end
 end
 
 local SAMPLE_MAX = 24
@@ -200,6 +211,7 @@ function WeaveHelper:SaveLegs()
   c.weaveLegs.v, c.weaveLegs.legIn, c.weaveLegs.legOut, c.weaveLegs.shootFrac =
     LEGS_VERSION, self.st.legIn, self.st.legOut, self.st.shootFrac
   c.weaveLegs.legOutBack = self.st.learnedOutBack and self.st.legOutBack or nil
+  c.weaveLegs.legOutKick = self.st.learnedOutKick and self.st.legOutKick or nil
 end
 
 -- The seed slider: every leg not learned yet follows it at once; a learned
@@ -211,6 +223,7 @@ function WeaveHelper:ApplySeed()
   if not st.learnedIn then st.legIn = s.legIn end
   if not st.learnedOut then st.legOut = s.legOut end
   if not st.learnedOutBack then st.legOutBack = st.legOut end
+  if not st.learnedOutKick then st.legOutKick = math.max(E.LEG_MIN, math.min(E.LEG_MAX, st.legOut / E.KICK_SPEED)) end
 end
 
 -- Settings button: forget the learned legs, back to the seed.

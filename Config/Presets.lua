@@ -176,7 +176,12 @@ P.Forever = {
       set = weaveSet({ { QW .. "quick_key.enabled", false } }) },
     { key = "key", name = "One key", icon = foreverIcon("ASPECT_CHEETAH"),
       summary = "Everything Macros sets, plus the weave key, the camera flip and hidden error text.",
-      set = weaveSet({ { QW .. "quick_camera.enabled", true }, { QW .. "quick_key.enabled", true }, { QW .. "quick_key.weaveKeyErrors", true } }) },
+      set = weaveSet({ { QW .. "quick_camera.enabled", true }, { QW .. "quick_key.enabled", true }, { QW .. "quick_key.weaveKeyStyle", "one" },
+        { QW .. "quick_key.weaveKeyErrors", true } }) },
+    { key = "key2", name = "Two keys", icon = foreverIcon("STRIDER_KICK"),
+      summary = "One key's set with the weave split: an in key with Raptor, an out key that kicks.",
+      set = weaveSet({ { QW .. "quick_camera.enabled", true }, { QW .. "quick_key.enabled", true }, { QW .. "quick_key.weaveKeyStyle", "two" },
+        { QW .. "quick_key.weaveKeyErrors", true } }) },
   },
 }
 -- The strip's head label where "PRESETS" says too little.

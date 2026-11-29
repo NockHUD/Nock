@@ -350,6 +350,7 @@ end
 -- Utilities -> Weave key (Forever/WeaveKey.lua): the mode, the key, both
 -- bodies with resets, the pad switch, the report.
 Nock.SendMessage = Nock.SendMessage or function() end
+Nock.Print = Nock.Print or function() end
 dofile("Core/WeaveMacro.lua")
 dofile("Forever/WeaveKey.lua")
 F.Apply(opts)
@@ -373,6 +374,62 @@ ok(wk.args.weaveKey.type == "keybinding", "the key row is a keybinding control")
 ok(wk.args.weaveKey.disabled() == false, "key row live while the mode is on")
 p.weaveKeyEnabled = false
 ok(wk.args.weaveKey.disabled() == true, "key row greyed while the mode is off")
+-- Two-key style rows: keys card, quick fill, an In key and an Out key card.
+for _, k in ipairs({ "weaveKeyStyle", "weaveKeyOut", "weaveKey2Pad", "weaveKey2FillHeader", "weaveKey2PadNote", "weaveKey2FillStock", "weaveKey2FillTrap",
+                     "weaveKey2FillEmpty", "weaveKey2InTitle", "weaveKey2InDown", "weaveKey2InUp", "weaveKey2OutTitle", "weaveKey2OutDown", "weaveKey2OutUp" }) do
+  ok(wk.args[k] ~= nil, "two-key row " .. k)
+end
+ok(wk.args.weaveKey2InDownReset == nil, "the four reset buttons are gone (quick fill replaces them)")
+-- Split view: a full-width title row, then press and release sharing a line.
+do
+  local a = wk.args
+  ok(a.weaveKey2InTitle.type == "description" and a.weaveKey2InTitle.width == nil and a.weaveKey2OutTitle.type == "description", "each pair has a full-width title row")
+  ok(a.weaveKey2InTitle.order < a.weaveKey2InDown.order and a.weaveKey2InDown.order < a.weaveKey2InUp.order
+    and a.weaveKey2InUp.order < a.weaveKey2OutTitle.order and a.weaveKey2OutTitle.order < a.weaveKey2OutDown.order
+    and a.weaveKey2OutDown.order < a.weaveKey2OutUp.order, "title, press, release; in before out")
+  ok(a.weaveKey2InDown.width == 1.7 and a.weaveKey2OutUp.width == 1.7, "the boxes are sized to share a line")
+  local Q = Nock.Quickstart
+  if Q and Q.Card and Q.Card("key") then
+    local seq = {}
+    for _, r in ipairs(Q.Card("key").rows) do seq[#seq + 1] = r[1]:match("([^%.]+)$") end
+    local joined = table.concat(seq, ",")
+    ok(joined:find("weaveKey2InTitle,weaveKey2InDown,weaveKey2InUp,weaveKey2OutTitle,weaveKey2OutDown,weaveKey2OutUp", 1, true), "the quickstart card lists each title right ahead of its pair")
+  end
+end
+p.weaveKeyEnabled, p.weaveKeyStyle = true, nil
+ok(wk.args.weaveKeyStyle.get() == "one" and wk.args.weaveKeyOut.hidden() == true and wk.args.weaveKey2OutDown.hidden() == true
+  and wk.args.weaveKey2InTitle.hidden() == true and wk.args.weaveKey2FillHeader.hidden() == true and wk.args.weaveKey2Pad.hidden() == true
+  and wk.args.weaveKeyMacroUp.hidden() == false and wk.args.bodiesHeader.hidden() == false, "one-key style: the two-key cards and rows hide")
+wk.args.weaveKeyStyle.set(nil, "two")
+ok(p.weaveKeyStyle == "two" and wk.args.weaveKeyOut.hidden() == false and wk.args.weaveKeyMacroUp.hidden() == true
+  and wk.args.weaveKeyMovePad.hidden() == true and wk.args.bodiesHeader.hidden() == true and wk.args.weaveKey2OutTitle.hidden() == false, "two-key style: the one-key card and the one-key pad switch hide")
+ok(wk.args.weaveKey2OutDown.get() == Nock.WeaveKey.Stock2().outdown and not wk.args.weaveKey2OutDown.name():find("edited", 1, true), "a box shows stock while unset, unmarked")
+wk.args.weaveKey2InUp.set(nil, "/cast Frost Trap")
+ok(p.weaveKey2InUp == "/cast Frost Trap" and wk.args.weaveKey2InUp.name():find("(edited)", 1, true), "typing stores the body verbatim and marks the box edited")
+wk.args.weaveKey2FillTrap.func()
+ok(p.weaveKey2InUp == "/cast Immolation Trap" and p.weaveKey2InDown == nil and p.weaveKey2OutDown == nil and p.weaveKey2OutUp == nil, "quick fill With trap: stock plus the trap on the in release")
+wk.args.weaveKey2FillEmpty.func()
+ok(p.weaveKey2InDown == "" and p.weaveKey2InUp == "" and p.weaveKey2OutDown == "" and p.weaveKey2OutUp == "", "quick fill Empty: four blank bodies")
+wk.args.weaveKey2FillStock.func()
+ok(p.weaveKey2InDown == nil and p.weaveKey2InUp == nil and p.weaveKey2OutDown == nil and p.weaveKey2OutUp == nil, "quick fill Stock: all four unset")
+ok(wk.args.weaveKey2Pad.get() == true and wk.args.weaveKey2PadNote.name():find("/click MovePadForward", 1, true), "movement pad on by default; the note shows the line Nock adds")
+wk.args.weaveKey2Pad.set(nil, false)
+ok(p.weaveKey2Pad == false and wk.args.weaveKey2PadNote.name():find("run on W", 1, true), "pad off: stored, and the note says you run yourself")
+wk.args.weaveKey2Pad.set(nil, true)
+ok(p.weaveKey2Pad == true, "pad back on")
+do
+  local W = Nock.OptionsWalk
+  local m = W and W.Meta and W.Meta(wk.args.weaveKey2FillHeader)
+  ok(not W or (m and m.segments and m.segments.options[2][3] == "weaveKey2FillTrap"), "the quick fill card carries its segments")
+end
+p.weaveKey, p.weaveKeyOut = "E", nil
+wk.args.weaveKeyOut.set(nil, "E")
+ok(p.weaveKeyOut == nil, "the out key refuses the in key's key")
+wk.args.weaveKeyOut.set(nil, "SHIFT-E")
+ok(p.weaveKeyOut == "SHIFT-E", "out key stored")
+wk.args.weaveKey.set(nil, "SHIFT-E")
+ok(p.weaveKey == "E", "and the in key refuses the out key's key")
+p.weaveKeyStyle, p.weaveKeyOut, p.weaveKey, p.weaveKeyEnabled, p.weaveKey2Pad = nil, nil, nil, false, nil
 
 -- Utilities -> Key binds (Forever/KeyBinds.lua): the list card with the
 -- editor rows bound to the selected bind.
@@ -416,6 +473,13 @@ do
   a.kbKey.set(nil, "G")
   ok(p.keyBinds[2].key == nil, "the weave key's key is refused")
   p.weaveKey = nil
+  p.weaveKeyStyle, p.weaveKeyOut = "two", "H"
+  a.kbKey.set(nil, "H")
+  ok(p.keyBinds[2].key == nil, "two keys: the out key's key is refused")
+  p.weaveKeyStyle = "one"
+  a.kbKey.set(nil, "H")
+  ok(p.keyBinds[2].key == "H", "one key: the unused out key does not block")
+  p.weaveKeyStyle, p.weaveKeyOut, p.keyBinds[2].key = nil, nil, nil
   a.kbDelete.func()
   ok(#p.keyBinds == 1 and KB.selected == 1, "Delete removes it and selects the neighbour")
   a.kbDelete.func()
@@ -427,6 +491,10 @@ do
   ok(p.weaveKey == nil, "the weave key refuses a bind's key")
   wk.args.weaveKey.set(nil, "SHIFT-R")
   ok(p.weaveKey == "SHIFT-R", "a free key is taken")
+  p.weaveKeyStyle = "two"
+  wk.args.weaveKeyOut.set(nil, "SHIFT-Q")
+  ok(p.weaveKeyOut == nil, "the out key refuses a bind's key")
+  p.weaveKeyStyle, p.weaveKeyOut = nil, nil
   p.weaveKey, p.weaveKeyEnabled, p.keyBinds = nil, false, {}
   Nock.SendMessage = was
 end

@@ -177,11 +177,11 @@ do
   ok((res.counts.weaving or 0) >= 1 and (res.counts.cameraFlip or 0) >= 1, "search hits the quickstart and the home page")
 end
 
--- The recipes: three presets on the page's own rows.
+-- The recipes: four presets on the page's own rows.
 do
   local P = Nock.Presets
   local list = P.ForPage("quickstarts.weaving")
-  ok(list and #list == 3 and list[1].key == "turret" and list[2].key == "macros" and list[3].key == "key", "three recipes: turret, macros, key")
+  ok(list and #list == 4 and list[1].key == "turret" and list[2].key == "macros" and list[3].key == "key" and list[4].key == "key2", "four recipes: turret, macros, key, key2")
   ok(P.Label("quickstarts.weaving") == "HOW YOU WEAVE" and P.Label("alerts.warnings") == "PRESETS", "the strip's label per page")
   for _, pr in ipairs(list or {}) do ok(type(pr.icon) == "function", pr.key .. " tile wears a spell icon") end
   ok(Nock.Spells.ASPECT_CHEETAH == 5118, "One key's icon: Aspect of the Cheetah (the key runs you)")
@@ -190,17 +190,23 @@ do
     for _, e in ipairs(pr.set) do
       ok(e[1]:sub(1, 19) == "quickstarts.weaving", pr.key .. " stays on its page: " .. e[1])
       local row = W.RowAt(opts, e[1], "Nock")
-      ok(row ~= nil and row.type == "toggle" and type(e[2]) == "boolean", pr.key .. " path is a toggle: " .. e[1])
+      ok(row ~= nil and ((row.type == "toggle" and type(e[2]) == "boolean") or (row.type == "select" and type(e[2]) == "string")),
+        pr.key .. " path is a toggle or a select: " .. e[1])
     end
   end
-  local turret, macros, key = list[1], list[2], list[3]
+  local turret, macros, key, key2 = list[1], list[2], list[3], list[4]
   p.weaveHelperEnabled, p.weaveKeyEnabled, p.cameraFlipEnabled, p.qolHideErrors = false, false, false, false
   p.reactShowMeleeBar, p.reactMeleeStageCue, p.reactShowWeaveStrip = false, false, false
   ok(P.Matches(turret, opts, "Nock") and not P.Matches(macros, opts, "Nock") and not P.Matches(key, opts, "Nock"), "all off reads as Turret")
   P.Apply(key, opts, "Nock")
   ok(p.weaveHelperEnabled == true and p.reactShowMeleeBar == true and p.reactMeleeStageCue == true and p.reactShowWeaveStrip == true, "One key: helper and its three HUD rows on")
   ok(p.weaveKeyEnabled == true and p.cameraFlipEnabled == true and p.qolHideErrors == true, "One key: key, camera flip and hidden errors on")
-  ok(P.Matches(key, opts, "Nock") and not P.Matches(macros, opts, "Nock") and not P.Matches(turret, opts, "Nock"), "reads as One key only")
+  ok(P.Matches(key, opts, "Nock") and not P.Matches(macros, opts, "Nock") and not P.Matches(turret, opts, "Nock") and not P.Matches(key2, opts, "Nock"), "reads as One key only")
+  P.Apply(key2, opts, "Nock")
+  ok(p.weaveKeyEnabled == true and p.weaveKeyStyle == "two" and p.cameraFlipEnabled == true, "Two keys: key on, style two, camera flip on")
+  ok(P.Matches(key2, opts, "Nock") and not P.Matches(key, opts, "Nock"), "reads as Two keys only")
+  P.Apply(key, opts, "Nock")
+  ok(p.weaveKeyStyle == "one" and P.Matches(key, opts, "Nock"), "One key after Two keys: the style goes back to one")
   P.Apply(macros, opts, "Nock")
   ok(p.weaveKeyEnabled == false and p.weaveHelperEnabled == true and p.cameraFlipEnabled == true, "Macros: key off, helper on, camera flip left alone")
   ok(P.Matches(macros, opts, "Nock") and not P.Matches(key, opts, "Nock"), "reads as Macros")

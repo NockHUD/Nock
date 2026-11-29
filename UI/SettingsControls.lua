@@ -1112,6 +1112,25 @@ kinds.input = {
   compactInner = function(ctl, w)
     if ctl.box == ctl.line then ctl.line:ClearAllPoints(); ctl.line:SetPoint("RIGHT", ctl.frame.ctl, "RIGHT", 0, 0); ctl.line:SetSize(math.max(60, w), 28) end
   end,
+  -- A multi-line box on a clustered line (two macro bodies side by side):
+  -- the base compact row is one control high, so the box keeps its own
+  -- shape here, the small label above and the holder across the cell below.
+  -- Only points and sizes move; nothing is re-parented (see `build`).
+  compact = function(ctl)
+    if ctl.box ~= ctl.multi or not ctl.holder then return compactBase(ctl) end
+    local f = ctl.frame
+    local n = ctl.row and ctl.row.node
+    local lines = n and tonumber(n.multiline) or 4
+    f.desc:Hide(); f.glyph:Hide(); f.rule:Hide()
+    f.label:ClearAllPoints(); f.label:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -6); f.label:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
+    Skin.Font(f.label, "ui", 11); Skin.Text(f.label, "ink2")
+    ctl.holder:ClearAllPoints()
+    ctl.holder:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -24); ctl.holder:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -24)
+    ctl.holder:SetHeight(lines * 16 + 14)
+    ctl.multi:SetWidth(math.max(60, (f:GetWidth() or W.WIDTH_UNIT or 170) - 8 - 16))
+    f:SetHeight(24 + lines * 16 + 14 + 8); ctl.height = f:GetHeight()
+    ctl.compact = true
+  end,
 }
 
 kinds.keybinding = {

@@ -16,6 +16,7 @@ _G.Enum = { PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 } }
 local Nock = {
   db = { profile = { weaveHelperEnabled = true, weaveLegSeed = 1.1 }, char = {} },
   Flavor = { forever = true, Plain = function(v) return v end },
+  Spells = { RAPTOR_STRIKE = 2973, STRIDER_KICK = 1317257 },
   state = {
     target = { exists = true, alive = true, friendly = false, rangeState = "SWEET", ladderRest = nil },
     melee = { swingStart = 0, swingDuration = 2.0, swingRemaining = 0 },
@@ -341,6 +342,34 @@ ok(near(H.st.legOutBack, 1.2) and H.st.learnedOutBack == false, "a v2 record wit
 Nock.db.char.weaveLegs = { legIn = 0.6, legOut = 0.6 }
 H:OnEnable()
 ok(H.st.learnedIn == false and near(H.st.legIn, 1.1) and H.st.learnedFrac == false, "old record ignored: seed")
+
+-- The kick leg: the player's own Strider Kick reaches the engine, nothing else does.
+H:OnEnable()
+now = 600
+H:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", "pet", "g", 1317257)
+H:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", "player", "g", "secret")
+H:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 2973)
+ok(H.st.kickAt == nil, "a pet's cast, a secret spellID and another spell mark nothing")
+H:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 1317257)
+ok(H.st.kickAt == 600, "the player's Strider Kick reaches the engine")
+-- Saved and read back next to the other legs; an old v2 record without it seeds legOut / 1.31.
+H.st.legIn, H.st.legOut, H.st.legOutKick, H.st.shootFrac = 0.9, 1.2, 0.95, 0.5
+H.st.learnedIn, H.st.learnedOut, H.st.learnedOutKick, H.st.learnedFrac = true, true, true, true
+H:SaveLegs()
+ok(near(Nock.db.char.weaveLegs.legOutKick, 0.95), "SaveLegs: a learned kick leg is saved")
+H:OnEnable()
+ok(near(H.st.legOutKick, 0.95) and H.st.learnedOutKick == true, "OnEnable reads the kick leg")
+Nock.db.char.weaveLegs.legOutKick = nil
+H:OnEnable()
+ok(near(H.st.legOutKick, 1.2 / 1.31) and H.st.learnedOutKick == false, "a v2 record without the kick leg: legOut / 1.31, unlearned")
+H:SaveLegs()
+ok(Nock.db.char.weaveLegs.legOutKick == nil, "SaveLegs: an unlearned kick leg is not saved")
+Nock.db.char.weaveLegs = nil
+H:OnEnable()
+Nock.db.profile.weaveLegSeed = 1.5
+H:ApplySeed()
+ok(near(H.st.legOutKick, H.st.legOut / 1.31) and near(H.st.legOut, 1.5), "ApplySeed: an unlearned kick leg follows the slider / 1.31")
+Nock.db.profile.weaveLegSeed = 1.1
 
 print(("forever_weave_helper: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -53,6 +53,16 @@ do
   ok(KB.KeyOwner(l, "G", 1, "G") == "weave key", "the weave key holds it")
 end
 
+-- ClicksPad / PadClashes
+do
+  ok(KB.ClicksPad({ down = "/cast A\n  /click MovePadForward", up = "" }) == true, "a press body clicking the pad")
+  ok(KB.ClicksPad({ down = "", up = "/click MovePadBackward" }) == true, "a release body clicking the pad")
+  ok(KB.ClicksPad({ down = "/cast Raptor Strike", up = "/run x() -- /click MovePadForward" }) == false, "a mention mid-line is not a click")
+  ok(KB.ClicksPad(nil) == false, "no bind, no clash")
+  local names = KB.PadClashes({ { name = "A", down = "/click MovePadForward" }, { name = "B", down = "/cast x" }, { up = "/click MovePadJump" } })
+  ok(#names == 2 and names[1] == "A" and names[2] == "#3", "PadClashes names the clicking binds in order")
+end
+
 -- Summary
 ok(KB.Summary({ down = "/cast Raptor Strike", up = "/cast Mongoose Bite" }) == "↓ Raptor Strike  ↑ Mongoose Bite", "summary names both casts")
 ok(KB.Summary({}) == "↓ empty  ↑ empty", "summary of an empty bind")

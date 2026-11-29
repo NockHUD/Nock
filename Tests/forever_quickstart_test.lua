@@ -23,6 +23,13 @@ ok(Q.Card("hud").master == "hud.react.tabSize.weaveHelperEnabled" and Q.Card("ca
    and Q.Card("key").master == "utilities.weaveKey.weaveKeyEnabled", "three cards carry a master switch")
 ok(Q.Card("macros").master == nil and Q.Card("sounds").master == nil and Q.Card("nope") == nil, "macros and sounds have none; unknown key is nil")
 ok(Q.Card("macros").hidden({ weaveKeyEnabled = true }) == true and Q.Card("macros").hidden({}) == false, "macros card hides in key mode")
+-- Two-key bodies: each full-width title sits right ahead of its pair, so the
+-- sized boxes never share a line with the row before them (Show report).
+do
+  local seq = {}
+  for _, r in ipairs(Q.Card("key").rows) do seq[#seq + 1] = r[1]:match("([^%.]+)$") end
+  ok(table.concat(seq, ","):find("weaveKey2InTitle,weaveKey2InDown,weaveKey2InUp,weaveKey2OutTitle,weaveKey2OutDown,weaveKey2OutUp", 1, true), "key card: title, press, release for the in key, then for the out key")
+end
 
 local READY_ENV = { cameraSetupDone = true, cameraStyle = "0", movePad = true, macroFlip = true, macroFace = true }
 local function prof(over)
@@ -74,6 +81,8 @@ ok(s.key.state == "attention" and s.key.pill == "NO MOVEMENT PAD", "key: the pad
 s = st({ weaveKeyEnabled = true, weaveKey = "SHIFT-F" })
 ok(s.key.state == "ready" and s.key.line == "Key: SHIFT-F", "key: ready names the key")
 ok(st({ weaveKeyEnabled = true, weaveKey = "SHIFT-F" }, {}).key.state == "ready", "key: an unknown pad is not a problem")
+ok(st({ weaveKeyEnabled = true, weaveKeyStyle = "two", weaveKey = "E" }, {}).key.state ~= "ready", "two keys: a missing out key is a problem")
+ok(st({ weaveKeyEnabled = true, weaveKeyStyle = "two", weaveKey = "E", weaveKeyOut = "SHIFT-E" }, {}).key.state == "ready", "two keys: both bound is ready")
 -- Review: the key can also be bound in the game's Key Bindings window.
 s = st({ weaveKeyEnabled = true }, { movePad = true, bindingKey = "BUTTON4" })
 ok(s.key.state == "ready" and s.key.line == "Key: BUTTON4", "key: a key bound in the game's Key Bindings counts")

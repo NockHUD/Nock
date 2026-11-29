@@ -1414,6 +1414,13 @@ if Nock.Flavor and Nock.Flavor.forever then
   -- Key binds (Forever/KeyBinds.lua): user-made press/release binds,
   -- { name, key, down, up } in list order.
   p.keyBinds             = {}
+  p.weaveKeyStyle        = "one"   -- "one" | "two" (Forever/WeaveKey.lua)
+  p.weaveKeyOut          = nil
+  p.weaveKey2InDown      = nil     -- nil = stock (WeaveKey.Stock2)
+  p.weaveKey2InUp        = nil
+  p.weaveKey2OutDown     = nil
+  p.weaveKey2OutUp       = nil
+  p.weaveKey2Pad         = true    -- the two-key style's Movement Pad switch
   -- Weave stage cues (Forever/RangeCues.lua OnWeaveStage; Alerts -> Sounds
   -- -> Weaving): a clip when the melee bar says STRIKE and one for RELEASE.
   p.weaveStrikeEnabled   = false

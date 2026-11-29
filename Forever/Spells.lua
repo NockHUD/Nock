@@ -10,6 +10,8 @@ local Spells = {
   AUTO_SHOT = 75,
   ATTACK    = 6603,    -- melee Attack (the IsCurrentSpell probe for the auto-attack toggle)
   RAPTOR_STRIKE = 2973, -- rank 1; the melee range probe (IsSpellInRange)
+  STRIDER_KICK = 1317257, -- Survival talent (Forever): the two-key weave's stock out-press cast
+  IMMOLATION_TRAP = 13795, -- rank 1; the two-key weave's "With trap" quick fill
   HUNTERS_MARK = 1130,  -- rank 1 (ranks map to it through C_Spell.GetBaseSpell)
   HUNTERS_MARK_DURATION = 120,
   -- Multi-Shot rank 1: its name finds every rank. Its cast is hidden: the

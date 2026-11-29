@@ -16,6 +16,11 @@ E.LEG_MIN, E.LEG_MAX = 0.3, 4.0
 E.MOVE_FRACTION = 0.8    -- a sample counts when intent covered this much of its wall time
 E.STALE_DWELL = 0.3      -- s the glide may push on a clamp edge before it is stale
 E.LEG_TIMEOUT_MUL = 3    -- a leg this far past its estimate is abandoned
+-- Strider Kick (+31% run speed): an out leg is a kick leg when the player's
+-- own kick lands from KICK_BEFORE s before the leg is armed (the hit) until
+-- KICK_AFTER s after its clock starts (SENT lags the key by ~0.2 s, so the
+-- event can follow the first step). An unlearned kick leg is legOut / KICK_SPEED.
+E.KICK_BEFORE, E.KICK_AFTER, E.KICK_SPEED = 1.0, 0.5, 1.31
 E.IDLE_TIMEOUT = 5       -- s a GO survives while the player moves without reaching the dead zone
 E.GO_WINDOW = 0.75       -- default start window (weaveStartWindow): s after the shot in which
                          --   a GO is offered, directly or at the end of a WAIT (the hit resets
@@ -54,8 +59,9 @@ end
 
 -- legOutBack: the backpedal's own out leg (S while facing the target runs
 -- a different distance at a different speed than a run behind a turn);
--- unlearned it follows the run leg.
-function E.New(legIn, legOut, seed, shootFrac, legOutBack)
+-- unlearned it follows the run leg. legOutKick: a kicked leg's own (spec
+-- 2026-11-23-forever-kicked-out-leg-design.md); unlearned, the run leg / KICK_SPEED.
+function E.New(legIn, legOut, seed, shootFrac, legOutBack, legOutKick)
   seed = clampLeg(tonumber(seed) or E.SEED)
   local out = legOut and clampLeg(legOut) or seed
   return {
@@ -63,8 +69,11 @@ function E.New(legIn, legOut, seed, shootFrac, legOutBack)
     legIn = legIn and clampLeg(legIn) or seed,
     legOut = out,
     legOutBack = legOutBack and clampLeg(legOutBack) or out,
+    legOutKick = legOutKick and clampLeg(legOutKick) or clampLeg(out / E.KICK_SPEED),
     learnedIn = legIn ~= nil, learnedOut = legOut ~= nil, learnedOutBack = legOutBack ~= nil,
-    sampleIn = nil, sampleOut = nil, sampleOutBack = nil, learnedAt = nil,
+    learnedOutKick = legOutKick ~= nil,
+    sampleIn = nil, sampleOut = nil, sampleOutBack = nil, sampleOutKick = nil, learnedAt = nil,
+    kickAt = nil,             -- the player's last Strider Kick (E.Kick)
     shootFrac = shootFrac and clampFrac(shootFrac) or clampFrac(E.SHOOT_FRAC),
     learnedFrac = shootFrac ~= nil, sampleFrac = nil,
     pos = 0,                  -- position estimate: 0 rest edge, shootFrac shoot edge, 1 melee
@@ -103,6 +112,7 @@ local function startLeg(st, kind, now, fromRest, netAtShoot)
   st.leg = {
     kind = kind, armAt = now, t0 = nil, net = 0, netAtShoot = netAtShoot,
     fromRest = fromRest == true, remaining = 0, method = "run",
+    kicked = kind == "out" and st.kickAt ~= nil and now - st.kickAt <= E.KICK_BEFORE,
   }
   st.pending, st.waitFor, st.goAt = false, nil, nil
   st.outMap = kind == "out"
@@ -116,12 +126,16 @@ end
 
 local function learnOut(st, sample, method)
   sample = clampLeg(sample)
-  if method == "back" then
+  if method == "kick" then
+    st.legOutKick = st.learnedOutKick and clampLeg(0.5 * st.legOutKick + 0.5 * sample) or sample
+    st.learnedOutKick, st.sampleOutKick = true, sample
+  elseif method == "back" then
     st.legOutBack = st.learnedOutBack and clampLeg(0.5 * st.legOutBack + 0.5 * sample) or sample
     st.learnedOutBack, st.sampleOutBack = true, sample
   else
     st.legOut = st.learnedOut and clampLeg(0.5 * st.legOut + 0.5 * sample) or sample
     if not st.learnedOutBack then st.legOutBack = st.legOut end
+    if not st.learnedOutKick then st.legOutKick = clampLeg(st.legOut / E.KICK_SPEED) end
     st.learnedOut, st.sampleOut = true, sample
   end
 end
@@ -130,6 +144,7 @@ end
 -- whatever the keys say now.
 local function outLeg(st, leg, radial)
   if leg and leg.kind == "out" and leg.t0 ~= nil then
+    if leg.method == "kick" then return st.legOutKick end
     return (leg.method == "back") and st.legOutBack or st.legOut
   end
   return (radial < 0) and st.legOutBack or st.legOut
@@ -190,7 +205,7 @@ local function integrate(st, dt, rin, now)
   local leg = st.leg
   if leg and leg.t0 == nil then
     leg.t0, leg.pos0 = now - dt, st.pos
-    if leg.kind == "out" then leg.method = (st.radial < 0) and "back" or "run" end
+    if leg.kind == "out" then leg.method = leg.kicked and "kick" or ((st.radial < 0) and "back" or "run") end
   end
   local dur = (rin > 0) and st.legIn or outLeg(st, leg, st.radial)
   st.pos = st.pos + dt * rin / dur
@@ -245,6 +260,21 @@ function E.MeleeHit(st, now, facing)
   if not (st.leg and st.leg.kind == "out") then
     startLeg(st, "out", now, false, nil)
     if cued then setStage(st, "OUT", now) end
+  end
+end
+
+-- The player's own Strider Kick landed (UNIT_SPELLCAST_SUCCEEDED). A leg
+-- armed within KICK_BEFORE of it is a kick leg (startLeg); a running out
+-- leg becomes one when the kick lands inside KICK_AFTER of its first step,
+-- and its sample then counts for the kick leg.
+function E.Kick(st, now)
+  st.kickAt = now
+  local leg = st.leg
+  if not (leg and leg.kind == "out") then return end
+  if leg.t0 == nil then
+    leg.kicked = true
+  elseif now - leg.t0 <= E.KICK_AFTER then
+    leg.kicked, leg.method = true, "kick"
   end
 end
 
@@ -531,6 +561,7 @@ function E.Publish(st, w)
   w.releaseAt = st.releaseAt
   w.radial, w.lateral, w.face, w.overshot = st.radial, st.lateral, st.face, st.overshot
   w.legOutBack = st.legOutBack
+  w.legOutKick = st.legOutKick
 end
 
 local LibStub = _G.LibStub

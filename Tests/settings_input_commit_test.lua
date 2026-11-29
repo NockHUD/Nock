@@ -156,6 +156,17 @@ do
   mctl:Bind(mrow, host)
   ok(mctl.live == nil and mctl.onText == nil, "Bind clears live and onText")
 end
+-- A multi-line box on a clustered line (two macro bodies side by side) keeps
+-- its box, under a small label, instead of collapsing to a one-row control.
+local m = SC.Acquire("input", stub())
+m:Bind({ key = "body", type = "input", name = "In press", node = { multiline = 3 } }, host)
+local tall = m.height
+m:Compact()
+ok(m.compact == true and m.box == m.multi and m.height == 24 + 3 * 16 + 14 + 8 and m.height < tall, "a clustered multi-line box: label above, the box below, shorter than the full row")
+local one = SC.Acquire("input", stub())
+one:Bind({ key = "one", type = "input", name = "One line", node = {} }, host)
+one:Compact()
+ok(one.compact == true and one.box == one.line and one.height ~= m.height, "a clustered single-line box keeps the base compact row")
 
 print(("settings_input_commit: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

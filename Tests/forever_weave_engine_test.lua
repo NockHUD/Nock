@@ -740,6 +740,46 @@ E.Publish(tl, pw)
 ok(pw.lateral == tl.lateral and pw.legOutBack == tl.legOutBack, "Publish: lateral and the backpedal leg")
 E.SHOOT_FRAC = 0.55
 
+-- Kicked out legs (Strider Kick, +31% run speed): their own learned leg,
+-- keyed by the player's own kick from 1.0 s before the hit to 0.5 s after
+-- the run starts.
+local kl = E.New(1.0, 2.0, 1.0)
+ok(near(kl.legOutKick, 2.0 / 1.31) and kl.learnedOutKick == false, "no stored kick leg: seeded legOut / 1.31")
+local kl2 = E.New(1.0, 2.0, 1.0, nil, nil, 1.4)
+ok(near(kl2.legOutKick, 1.4) and kl2.learnedOutKick == true, "New takes a stored kick leg")
+-- One weave: hit at 0.6, the run out starts at once, SWEET at 2.4 (1.8 s / 0.45 = 4.0).
+local function kweave(kickT, radial, facing)
+  local s = E.New(1.0, 2.0, 1.0)
+  E.SetMoving(s, true, 0)
+  stepi(s, 0, "SWEET", 0, 0, true); E.RangedSwing(s, 0, 0); stepi(s, 0, "SWEET", 0, 0, true)
+  stepi(s, 0.2, "CLOSE", 0, 0, true); stepi(s, 0.6, "MELEE", 0, 0, true)
+  if kickT and kickT <= 0.6 then E.Kick(s, kickT) end
+  E.MeleeHit(s, 0.6, 0)
+  stepi(s, 0.8, "MELEE", radial, facing, true)
+  local pos = s.pos
+  if kickT and kickT > 0.6 then E.Kick(s, kickT) end
+  stepi(s, 1.5, "MELEE", radial, facing, true)
+  local method = s.leg and s.leg.method
+  stepi(s, 2.4, "CLOSE", radial, facing, true)
+  E.Step(s, 2.4, "SWEET", true, radial, facing, 0, 0.1, 0.4, 0, 0)
+  return s, method, pos
+end
+local ka, kam, kap = kweave(0.3, 1, math.pi)
+ok(kam == "kick" and near(kap, 1 - 0.2 / (2.0 / 1.31)), "kick 0.3 s before the hit: a kick leg, glided on legOutKick")
+ok(near(ka.sampleOutKick, 4.0) and ka.learnedOutKick == true and ka.sampleOut == nil and near(ka.legOut, 2.0), "the kick leg is learned apart; legOut untouched")
+local kb, kbm = kweave(0.9, 1, math.pi)
+ok(kbm == "kick" and near(kb.sampleOutKick, 4.0) and kb.sampleOut == nil, "kick 0.3 s after the run starts: still a kick leg, its sample into legOutKick")
+local kc, kcm = kweave(-0.9, 1, math.pi)
+ok(kcm == "run" and kc.sampleOutKick == nil, "kick 1.5 s before the hit (the last weave's): a run leg")
+local kd, kdm = kweave(1.3, 1, math.pi)
+ok(kdm == "run" and near(kd.sampleOut, 4.0) and kd.sampleOutKick == nil, "kick 0.7 s into the run: a run leg, its sample into legOut")
+ok(kd.learnedOutKick == false and near(kd.legOutKick, kd.legOut / 1.31), "an unlearned kick leg follows the run leg / 1.31")
+local _, kem = kweave(0.3, -1, 0)
+ok(kem == "kick", "a kick wins over the backward key")
+local kpw = {}
+E.Publish(ka, kpw)
+ok(near(kpw.legOutKick, ka.legOutKick), "Publish: the kick leg")
+
 -- An uncued run-in from rest (user 2006-09-30: Raptor's cooldown beyond
 -- the window withholds the GO, so the bar only woke at the dead-zone edge,
 -- 0.5-1 s after the first step): a run toward the target from the rest

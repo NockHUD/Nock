@@ -37,6 +37,47 @@ ok(K.IsStock(K.STOCK_UP .. "\r\n", K.STOCK_UP) and K.IsStock("  " .. K.STOCK_DOW
 ok(not K.IsStock("/cast !Auto Shot\n/startattack", K.STOCK_UP), "a body with startattack after !Auto Shot is not stock")
 ok(K.Enabled({ weaveKeyEnabled = true }) and not K.Enabled({}) and not K.Enabled(nil), "Enabled reads the mode switch, off by default")
 
+-- Two-key style: the style switch, the four stock bodies, the edge rule.
+ok(K.Style({}) == "one" and K.Style(nil) == "one" and K.Style({ weaveKeyStyle = "two" }) == "two", "style: one unless set to two")
+ok(K.Style({ weaveKeyStyle = "three" }) == "one", "an unknown style value reads as one key")
+local s2 = K.Stock2()
+ok(s2.indown == "/cast Raptor Strike" and s2.inup == "", "stock in: Raptor on the press, nothing on the release")
+ok(s2.outdown == "/cast Strider Kick\n/run NockCamFlip(true)" and s2.outup == "/cast !Auto Shot\n/run NockCamFace()", "stock out: kick + turn, then shot + face back")
+for _, slot in ipairs(K.SLOTS2) do ok(not s2[slot]:find("MovePad", 1, true), "stock " .. slot .. " carries no pad line") end
+local b2 = K.Bodies2({ weaveKey2InUp = "/cast Immolation Trap", weaveKey2OutDown = "" })
+ok(b2.indown == s2.indown and b2.inup == "/cast Immolation Trap" and b2.outdown == "" and b2.outup == s2.outup, "bodies2: nil = stock, text verbatim, empty stays empty")
+local PAD = K.PAD_LINE
+local function run(seq, bodies)
+  local est, out = {}, {}
+  for i, e in ipairs(seq) do out[i] = K.Edge2(est, e[1], e[2], bodies or s2, PAD) end
+  return out, est
+end
+local o = run({ { "in", true }, { "in", false }, { "out", true }, { "out", false } })
+ok(o[1] == PAD .. "\n" .. s2.indown and o[2] == PAD .. "\n" and o[3] == PAD .. "\n" .. s2.outdown and o[4] == PAD .. "\n" .. s2.outup, "in then out: start, stop, start, stop")
+local est
+o, est = run({ { "in", true }, { "out", true }, { "in", false }, { "out", false } })
+ok(o[1]:find(PAD, 1, true) and o[2] == s2.outdown and o[3] == "" and o[4] == PAD .. "\n" .. s2.outup and est.running == false, "overlapping holds: one start, one stop on the last release")
+o = run({ { "out", true }, { "out", false } })
+ok(o[1]:find(PAD, 1, true) and o[2]:find(PAD, 1, true), "the out key alone starts and stops")
+o = run({ { "LeftButton", true }, { "LeftButton", false } })
+ok(o[1] == PAD .. "\n" .. s2.indown and o[2] == PAD .. "\n", "any click name but out is the in key (the game's own binding)")
+local empty = { indown = "", inup = "", outdown = "", outup = "" }
+o = run({ { "in", true }, { "in", false } }, empty)
+ok(o[1] == PAD .. "\n" and o[2] == PAD .. "\n", "four empty bodies: the key still runs and stops")
+-- The movement pad switch and the quick fills.
+ok(K.Pad2({}) and K.Pad2(nil) and K.Pad2({ weaveKey2Pad = true }) and not K.Pad2({ weaveKey2Pad = false }), "pad2: on unless switched off")
+local e0 = {}
+ok(K.Edge2(e0, "in", true, s2, "") == s2.indown and K.Edge2(e0, "in", false, s2, "") == "" and e0.running == false, "no pad line: the bodies alone, the run flag still tracked")
+local fl = K.Fill2("trap")
+ok(fl.inup == "/cast Immolation Trap" and fl.indown == nil and fl.outdown == nil and fl.outup == nil, "fill trap: only the in release is written")
+fl = K.Fill2("empty")
+ok(fl.indown == "" and fl.inup == "" and fl.outdown == "" and fl.outup == "", "fill empty: four blank bodies")
+ok(next(K.Fill2("stock")) == nil and next(K.Fill2("nonsense")) == nil, "fill stock (and anything unknown): all unset")
+-- A lost release (in stuck held, still running): a tap of the stuck key heals.
+est = { ["in"] = true, running = true }
+ok(K.Edge2(est, "in", true, s2, PAD) == s2.indown, "stuck key pressed again: no second start")
+ok(K.Edge2(est, "in", false, s2, PAD) == PAD .. "\n" and est.running == false, "its release stops the run")
+
 -- Pad buttons named in a body.
 local names = K.PadButtons("/click MovePadForward\n/cast x\n/click MovePadBackward\n/click MovePadForward")
 ok(#names == 2 and names[1] == "MovePadForward" and names[2] == "MovePadBackward", "pad buttons in order, deduplicated")
@@ -88,7 +129,7 @@ _G.CreateFrame = function(kind, name)
 end
 _G.SecureHandlerWrapScript = function(b, ev, h, body) b.wrapped = ev end
 _G.ClearOverrideBindings = function() cleared = cleared + 1 end
-_G.SetOverrideBindingClick = function(owner, prio, key, button) binds[#binds + 1] = key .. ">" .. button end
+_G.SetOverrideBindingClick = function(owner, prio, key, button, click) binds[#binds + 1] = key .. ">" .. button .. (click and (":" .. click) or "") end
 _G.MovePad_LoadUI = function() _G.MovePadForward = { GetChecked = function() return false end } end
 local p = Nock.db.profile
 p.weaveKeyEnabled, p.weaveKey = true, "SHIFT-F"
@@ -154,6 +195,110 @@ K:OnEdge(true)
 ok(Nock.state.weave.keyHeld == true, "held")
 K:OnHoldLost("PLAYER_DEAD")
 ok(Nock.state.weave.keyHeld == false, "death: the hold is dropped so the watchdog can speak within a second")
+
+-- Two-key style at runtime.
+ok(K.WRAP_ONCLICK:find('self:GetAttribute("held-in") or self:GetAttribute("held-out")', 1, true)
+  and K.WRAP_ONCLICK:find("if want ~= running then", 1, true)
+  and K.WRAP_ONCLICK:find('(button == "out") and "out" or "in"', 1, true), "the snippet carries the Edge2 rule")
+p.weaveKeyEnabled, p.weaveKeyStyle, p.weaveKey, p.weaveKeyOut = true, "two", "E", "SHIFT-E"
+checked = false
+K:Apply()
+local r2 = K.Stock2()
+ok(attrs.style == "two" and attrs.padline == K.PAD_LINE, "two: style and pad line on the button")
+ok(attrs["body-indown"] == r2.indown and attrs["body-inup"] == "" and attrs["body-outdown"] == r2.outdown and attrs["body-outup"] == r2.outup, "two: four stock bodies on the button")
+ok(binds[#binds - 1] == "E>NockWeaveKey:in" and binds[#binds] == "SHIFT-E>NockWeaveKey:out", "two: both keys bound with their click names")
+ok(attrs["held-in"] == false and attrs["held-out"] == false and attrs.running == false, "two: flags zeroed")
+checked = true; K:Apply()
+ok(attrs.running == true, "apply with the pad already on: the run flag follows the pad")
+checked = false; K:Apply()
+p.weaveKeyOut = nil
+local nb2 = #binds
+K:Apply()
+ok(#binds == nb2 + 1 and binds[#binds] == "E>NockWeaveKey:in", "two without an out key: the in key alone")
+p.weaveKeyOut = "SHIFT-E"; K:Apply()
+K:OnEdge(true, "in"); K:OnEdge(true, "out"); K:OnEdge(false, "in")
+ok(Nock.state.weave.keyHeld == true, "two: held while either key is down")
+K:OnEdge(false, "out")
+ok(Nock.state.weave.keyHeld == false and K._edges[#K._edges].key == "OUT", "two: released with the last key; the edge names its key")
+now = 150; K:OnEdge(true, "in"); now = 150.6; K:OnEdge(true, "out")
+ok(Nock.state.weave.keyHeldSince == 150, "two: an out press inside an in hold keeps the hold's first press")
+K:OnEdge(false, "in"); K:OnEdge(false, "out")
+now = 151; K:OnEdge(true, "out")
+ok(Nock.state.weave.keyHeldSince == 151, "two: a fresh hold after both releases restarts the clock")
+K:OnEdge(false, "out")
+checked = false
+attrs.running, attrs["held-in"] = true, true
+combat = true; K:OnHoldLost("PLAYER_ENTERING_WORLD")
+ok(attrs.running == true, "hold lost in combat: the secure flags wait for regen")
+combat = false; K:OnHoldLost("PLAYER_ENTERING_WORLD")
+ok(attrs.running == false and attrs["held-in"] == false, "hold lost out of combat: the secure flags re-sync at once")
+local told = #printed
+K._stuck = {}
+checked = true; now = 200; K:Refresh(Nock.state); now = 201.2; K:Refresh(Nock.state)
+ok(#printed == told + 1 and printed[#printed]:find("tap both weave keys", 1, true) and not printed[#printed]:find("/click", 1, true), "two: the stuck line says tap, never /click")
+checked = false
+attrs.running, attrs["held-in"] = true, true
+K:PLAYER_REGEN_ENABLED()
+ok(attrs.running == false and attrs["held-in"] == false, "regen with no key held: flags re-synced to the pad")
+local t2 = K.Report(K:Data())
+ok(t2:find("style: two", 1, true) and t2:find("out key: SHIFT-E", 1, true) and t2:find("out press:\n/cast Strider Kick | /run NockCamFlip(true)", 1, true), "two: report header and bodies")
+ok(t2:find("OUT release", 1, true) and t2:find("flags: heldIn false  heldOut false  running false", 1, true), "two: report edges name the key; flags row")
+p.weaveKeyEnabled = false; K:Apply()
+ok(attrs["body-indown"] == "" and attrs["body-outdown"] == "" and attrs.style == "one", "mode off: the two-key bodies are cleared")
+p.weaveKeyEnabled, p.weaveKeyStyle = true, "one"; K:Apply()
+ok(attrs.style == "one" and attrs.macrotextUp == K.STOCK_UP and attrs["body-indown"] == "" and binds[#binds] == "E>NockWeaveKey", "back to one key: the old bodies, a plain binding")
+
+-- Two keys with the movement pad switched off: no pad line, no watchdog.
+ok(K.WRAP_ONCLICK:find('if pad ~= "" then', 1, true), "the snippet skips an empty pad line")
+p.weaveKeyStyle, p.weaveKey2Pad = "two", false
+K:Apply()
+ok(attrs.style == "two" and attrs.padline == "", "pad off: an empty pad line on the button")
+local told3 = #printed
+K._stuck = {}
+checked = true; now = 300; K:Refresh(Nock.state); now = 301.5; K:Refresh(Nock.state)
+ok(#printed == told3, "pad off: the watchdog stays quiet (the pad is not ours)")
+checked = false
+ok(K.Report(K:Data()):find("movement pad: off", 1, true), "report names the pad switch")
+p.weaveKey2Pad = nil; K:Apply()
+ok(attrs.padline == K.PAD_LINE, "pad back on: the line returns")
+p.weaveKeyStyle = "one"; K:Apply()
+
+-- The turn on the press that runs you out (pure): one key = a press in
+-- melee with a hit since the previous press; two keys = the out press in
+-- melee. Never on a release, never at range.
+ok(K.ShouldTurn("one", nil, true, true, 105, 100) == true, "one key: in melee, a hit since the last press: turn")
+ok(K.ShouldTurn("one", nil, true, true, 95, 100) == false, "one key: the last hit came before the last press (the run-in): no turn")
+ok(K.ShouldTurn("one", nil, true, false, 105, 100) == false, "one key: at range: no turn")
+ok(K.ShouldTurn("one", nil, false, true, 105, 100) == false, "a release never turns")
+ok(K.ShouldTurn("one", nil, true, true, 0, 100) == false and K.ShouldTurn("one", nil, true, true, nil, nil) == false, "one key: no hit yet: no turn")
+ok(K.ShouldTurn("one", nil, true, true, 105, nil) == true, "one key: no earlier press on record, a hit in melee: turn")
+ok(K.ShouldTurn("two", "out", true, true, nil, nil) == true, "two keys: the out press in melee turns, hit or not")
+ok(K.ShouldTurn("two", "in", true, true, 105, 100) == false, "two keys: the in key never turns")
+ok(K.ShouldTurn("two", "out", true, false, 105, 100) == false, "two keys: an out press at range leaves it to the body")
+
+-- At runtime: the press after the hit calls NockCamFlip(true, "key").
+do
+  local calls = {}
+  _G.NockCamFlip = function(now, src) calls[#calls + 1] = tostring(now) .. ":" .. tostring(src) end
+  p.weaveKeyEnabled, p.weaveKeyStyle = true, "one"; K:Apply()
+  local s = Nock.state
+  s.target.inMelee = false; s.melee.swingStart = 0
+  now = 700; K:OnEdge(true); now = 700.8; K:OnEdge(false)
+  ok(#calls == 0, "run-in press at range: no turn")
+  s.target.inMelee = true; s.melee.swingStart = 701.0
+  now = 701.6; K:OnEdge(true)
+  ok(#calls == 1 and calls[1] == "true:key", "the press after the arrival hit turns at once")
+  K:OnEdge(false)
+  p.weaveKeyStyle = "two"; K:Apply()
+  now = 710; K:OnEdge(true, "in")
+  ok(#calls == 1, "two keys: the in press does not turn")
+  K:OnEdge(false, "in"); now = 710.5; K:OnEdge(true, "out")
+  ok(#calls == 2 and calls[2] == "true:key", "two keys: the out press in melee turns")
+  K:OnEdge(false, "out")
+  p.weaveKeyStyle = "one"; K:Apply()
+  s.target.inMelee = nil; s.melee.swingStart = 0
+  _G.NockCamFlip = nil
+end
 
 print(("forever_weave_key: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

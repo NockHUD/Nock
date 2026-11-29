@@ -127,6 +127,7 @@ Nock.Spells = { RAPTOR_STRIKE = 2973 }
 Nock.API = { SpellName = function(id) return (id == 2973 or id == 14260) and "Raptor Strike" or "Other" end }
 Nock.state = { melee = { swingDuration = 1.6 } }
 _G.UnitCanAttack = function() return true end
+_G.RunNextFrame = function(fn) fn() end
 Nock.db = { profile = { cameraFlipEnabled = true, cameraFlipGate = "solo" } }
 turns = {}
 P._cameraFlipped, P._cameraNext = false, 0
@@ -142,6 +143,69 @@ ok(#turns == 1 and P._cameraArm ~= nil, "another spell leaves the arm alone")
 _G.GetTime = function() return 503 end
 P:OnCameraCast("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 2973)
 ok(#turns == 1 and P._cameraArm == nil, "past the window: expired, no turn")
+_G.GetTime = function() return 500 end
+
+-- The weave key's press turns at once (NockCamFlip(true, "key")) and drops
+-- a pending arm, so the arm can never turn away again after the return.
+-- Every request lands in the log with its outcome.
+_G.Enum = _G.Enum or { PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 } }
+P._camLog = {}
+P._cameraFlipped, P._cameraNext = false, 0
+turns = {}
+P:CamFlipRequest()
+ok(P._cameraArm ~= nil and P._camLog[#P._camLog].src == "macro arm" and P._camLog[#P._camLog].out:find("armed", 1, true), "log: the macro's arm")
+_G.NockCamFlip(true, "key")
+ok(#turns == 1 and turns[1] == false and P._cameraArm == nil, "the key's turn fires at once and drops the arm")
+ok(P._camLog[#P._camLog].src == "key" and P._camLog[#P._camLog].out == "turned", "log: the key's turn")
+_G.GetTime = function() return 501 end
+_G.NockCamFlip(true, "key")
+ok(#turns == 1 and P._camLog[#P._camLog].out == "already turned away", "log: a second request while turned away")
+P:OnCameraSwing("PLAYER_SWING", 1.6, 0)
+ok(#turns == 1, "a hit after the key's turn: no second turn (the arm is gone)")
+P._cameraFlipped = false
+_G.UnitCanAttack = function() return false end
+_G.NockCamFlip(true)
+ok(#turns == 1 and P._camLog[#P._camLog].src == "macro now" and P._camLog[#P._camLog].out == "no attackable target", "log: a refused turn names why")
+_G.UnitCanAttack = function() return true end
+P:CamFlipRequest()
+_G.GetTime = function() return 504 end
+P:OnCameraSwing("PLAYER_SWING", 1.6, 0)
+ok(P._camLog[#P._camLog].src == "melee hit" and P._camLog[#P._camLog].out == "arm expired", "log: an expired arm")
+-- A dead target never gets a turn away: refused at the turn, and the armed
+-- turn from a hit or a Raptor is decided a frame later, so the killing
+-- blow's death has reached the client. A target change drops the arm.
+_G.GetTime = function() return 510 end
+local dead = true
+_G.UnitIsDeadOrGhost = function() return dead end
+P._cameraFlipped, P._cameraNext = false, 0
+turns = {}
+_G.NockCamFlip(true, "key")
+ok(#turns == 0 and P._camLog[#P._camLog].out == "target dead", "a dead target: the key's turn is refused, the log says why")
+dead = false
+local queued = {}
+_G.RunNextFrame = function(fn) queued[#queued + 1] = fn end
+P:CamFlipRequest()
+P:OnCameraSwing("PLAYER_SWING", 1.6, 0)
+ok(#turns == 0 and P._cameraArm == nil and #queued == 1, "the hit's armed turn waits one frame")
+dead = true
+queued[1]()
+ok(#turns == 0 and P._camLog[#P._camLog].src == "melee hit" and P._camLog[#P._camLog].out == "target dead", "the killing hit: dead a frame later, no turn")
+dead = false; queued = {}
+P:CamFlipRequest()
+P:OnCameraSwing("PLAYER_SWING", 1.6, 0)
+queued[1]()
+ok(#turns == 1 and turns[1] == false, "a live target a frame later: the turn fires")
+P._cameraFlipped = false
+P:CamFlipRequest()
+ok(module.events.PLAYER_TARGET_CHANGED == "OnCameraTargetChanged", "listens for a target change while armed")
+P:OnCameraTargetChanged()
+ok(P._cameraArm == nil and P._camLog[#P._camLog].out == "arm dropped: target changed", "a target change drops the arm")
+P:OnCameraTargetChanged()
+ok(P._camLog[#P._camLog].out == "arm dropped: target changed" and P._camLog[#P._camLog - 1].out ~= "arm dropped: target changed", "no arm, nothing logged")
+_G.RunNextFrame = function(fn) fn() end
+_G.UnitIsDeadOrGhost = nil
+local rep = P.CameraReport({ requests = P._camLog })
+ok(rep:find("turn requests (t, from, outcome):", 1, true) and rep:find("key  turned", 1, true) and rep:find("melee hit  arm expired", 1, true), "report: the request log")
 _G.GetTime = function() return 500 end
 Nock.db = nil
 

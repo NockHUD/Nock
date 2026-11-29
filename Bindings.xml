@@ -6,4 +6,5 @@
   <Binding name="CLICK NockAspectRingButton:LeftButton"/>
   <Binding name="CLICK NockTrackingWheelButton:LeftButton"/>
   <Binding name="CLICK NockWeaveKey:LeftButton"/>
+  <Binding name="CLICK NockWeaveKey:out"/>
 </Bindings>

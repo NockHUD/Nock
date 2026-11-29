@@ -52,6 +52,7 @@ local CAMERA_APIS = { "SetView", "SaveView", "MouselookStart", "MouselookStop", 
   "GetPlayerFacing", "GetCameraZoom", "CameraZoomOut", "RunNextFrame", "UnitCanAttack" }
 local CAMERA_CVARS = { "cameraViewBlendStyle", "cameraSmoothStyle" }
 local CAMERA_TRIAL_MAX, CAMERA_BLOCKED_MAX = 24, 20
+local CAMERA_LOG_MAX = 30          -- turn requests kept for the report
 local CAMERA_COOLDOWN = 0.5        -- s between two turns
 local CAMERA_DELAY_DEFAULT = 0       -- s from SetView(1) to the pair, 0 = next frame (out)
 local CAMERA_DELAY_BACK_DEFAULT = 0  -- same for the return
@@ -179,6 +180,11 @@ function CameraFlip.CameraReport(d)
       #blocked > 0 and table.concat(blocked, ",") or "none"))
   end
   row("")
+  row("turn requests (t, from, outcome):")
+  for _, r in ipairs(d.requests or {}) do
+    row(("  %.2f  %s  %s"):format(r.t or 0, tostring(r.src), tostring(r.out)))
+  end
+  row("")
   row("ADDON_ACTION_BLOCKED / FORBIDDEN seen (t, event, addon, function):")
   for _, b in ipairs(d.blocked or {}) do
     row(("  %.2f  %s  %s  %s"):format(b.t, tostring(b.ev), tostring(b.who), tostring(b.fn)))
@@ -289,14 +295,27 @@ function CameraFlip:CameraTurn(back)
   if T.ml0 then cameraCall(errs, "MouselookStop"); cameraNextFrame(go) else go() end
 end
 
+-- Every turn request with its outcome (`/nock camera` report): which weaves
+-- missed their turn and why. Event-time only, never the tick.
+function CameraFlip:CamLog(src, out)
+  local R = self._camLog
+  if not R then R = {}; self._camLog = R end
+  R[#R + 1] = { t = GetTime(), src = src, out = out }
+  if #R > CAMERA_LOG_MAX then table.remove(R, 1) end
+end
+
 -- The guarded turn-away: once per cooldown, never twice without a return
--- between, and (from a macro) only with an attackable target.
+-- between, and (from a macro) only with a live, attackable target (a hostile
+-- corpse still reads attackable). Returns true, or false and the reason.
 function CameraFlip:CamDoFlip(needTarget)
   local now = GetTime()
-  if self._cameraFlipped then camSay(self, "turn refused: already turned away (NockCamFace first)"); return false end
-  if now < (self._cameraNext or 0) then camSay(self, "turn refused: cooldown"); return false end
+  if self._cameraFlipped then camSay(self, "turn refused: already turned away (NockCamFace first)"); return false, "already turned away" end
+  if now < (self._cameraNext or 0) then camSay(self, "turn refused: cooldown"); return false, "cooldown" end
+  if needTarget and Nock.Flavor.Plain(_G.UnitIsDeadOrGhost and _G.UnitIsDeadOrGhost("target")) == true then
+    camSay(self, "turn refused: target dead"); return false, "target dead"
+  end
   if needTarget and Nock.Flavor.Plain(_G.UnitCanAttack and _G.UnitCanAttack("player", "target")) ~= true then
-    camSay(self, "turn refused: no attackable target"); return false
+    camSay(self, "turn refused: no attackable target"); return false, "no attackable target"
   end
   self._cameraNext = now + CAMERA_COOLDOWN
   self._cameraFlipped = true
@@ -313,25 +332,45 @@ function CameraFlip:CamFace()
 end
 
 -- Macro hook: arm a turn for the Raptor success or the next MainHand hit (within ArmWindow),
--- so it can never land before the swing; `NockCamFlip(true)` turns at once.
-function CameraFlip:CamFlipRequest(now)
+-- so it can never land before the swing; `NockCamFlip(true)` turns at once
+-- and drops a pending arm (an arm left behind would turn away again after
+-- the return). `src` names the caller for the log: the weave key's press
+-- passes "key" (Forever/WeaveKey.lua OnEdge).
+function CameraFlip:CamFlipRequest(now, src)
+  src = type(src) == "string" and src or (now and "macro now" or "macro arm")
   local p = Nock.db and Nock.db.profile
   local RC = Nock:GetModule("RangeCues", true)
   local ctx = (RC and RC.GroupContext) and RC.GroupContext() or "solo"
-  if not CameraFlip.Allowed(p, ctx) then camSay(self, "request ignored: off or gated out (" .. tostring(ctx) .. ")"); return end
-  if self._cameraFlipped then return end
+  if not CameraFlip.Allowed(p, ctx) then
+    camSay(self, "request ignored: off or gated out (" .. tostring(ctx) .. ")")
+    self:CamLog(src, "off or gated out (" .. tostring(ctx) .. ")")
+    return
+  end
+  if now then self._cameraArm = nil end
+  if self._cameraFlipped then self:CamLog(src, "already turned away"); return end
   if now then
-    self:CamDoFlip(true)
+    local ok, why = self:CamDoFlip(true)
+    self:CamLog(src, ok and "turned" or why)
   else
     camSay(self, "armed for the Raptor or the next melee hit")
     local m = Nock.state and Nock.state.melee
-    self._cameraArm = GetTime() + CameraFlip.ArmWindow(m and m.swingDuration)
+    local w = CameraFlip.ArmWindow(m and m.swingDuration)
+    self._cameraArm = GetTime() + w
+    self:CamLog(src, ("armed (%.1f s)"):format(w))
     self:RegisterEvent("PLAYER_SWING", "OnCameraSwing")
     self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", "OnCameraCast")
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnCameraTargetChanged")
   end
 end
 
-_G.NockCamFlip = function(now) CameraFlip:CamFlipRequest(now) end
+-- An armed turn belongs to the target it was armed on.
+function CameraFlip:OnCameraTargetChanged()
+  if not self._cameraArm then return end
+  self._cameraArm = nil
+  self:CamLog("target", "arm dropped: target changed")
+end
+
+_G.NockCamFlip = function(now, src) CameraFlip:CamFlipRequest(now, src) end
 _G.NockCamFace = function() CameraFlip:CamFace() end
 
 -- The armed turn, from either signal: due inside the window, expired past it.
@@ -340,7 +379,16 @@ function CameraFlip:ArmFire(what)
   local due = GetTime() <= self._cameraArm
   self._cameraArm = nil
   camSay(self, due and (what .. ": armed turn fires") or (what .. ": arm expired"))
-  if due then self:CamDoFlip(true) end
+  if due then
+    -- Decided a frame later: the killing blow's swing event can arrive
+    -- before the client marks the target dead (the same-frame race).
+    cameraNextFrame(function()
+      local ok, why = self:CamDoFlip(true)
+      self:CamLog(what, ok and "turned" or why)
+    end)
+  else
+    self:CamLog(what, "arm expired")
+  end
 end
 
 function CameraFlip:OnCameraSwing(event, duration, kind)
@@ -360,7 +408,7 @@ end
 
 function CameraFlip:CameraData()
   local d = { apis = {}, cvars = {}, restrictions = (Nock.ForeverProbe and Nock.ForeverProbe.RestrictionRows) and Nock.ForeverProbe.RestrictionRows() or {}, trials = self._cameraTrials or {},
-    blocked = self._blocked or {}, flipped = self._cameraFlipped, armed = self._cameraArm ~= nil,
+    blocked = self._blocked or {}, flipped = self._cameraFlipped, armed = self._cameraArm ~= nil, requests = self._camLog or {},
     delay = self._cameraDelay, delayBack = self._cameraDelayBack }
   for _, name in ipairs(CAMERA_APIS) do d.apis[#d.apis + 1] = { name, _G[name] ~= nil } end
   for _, name in ipairs(CAMERA_CVARS) do d.cvars[#d.cvars + 1] = { name, cameraGetCVar(name) or "?" } end
