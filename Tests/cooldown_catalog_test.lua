@@ -76,6 +76,16 @@ for _, pk in ipairs(Cat.PACKS) do
     end
   end
 end
+-- The pet's Frenzy (2026-11-29): a talent tile whose timer is the Frenzy
+-- effect on the pet, off the default grid.
+do
+  local f = Cat.Entry("Frenzy")
+  ok(f and f.talent == true and f.cat == "Talent" and f.id == 19621 and f.name == "Frenzy", "Frenzy: the talent's tile")
+  ok(f.petAura and f.petAura[1] == 19615 and #f.petAura == 1 and f.debuff == nil, "Frenzy: timed by the effect on the pet, not a sting")
+  for _, r in ipairs(Nock.Spells.ROWS) do
+    for _, k in ipairs(r.keys) do ok(k ~= "Frenzy", "Frenzy is not on the default grid") end
+  end
+end
 -- Sting tiles (2026-09-30): the three stings carry `debuff` (their timer is
 -- the sting on the target) and each has its rank list; Serpent is on the
 -- default grid and in the Leveling pack.

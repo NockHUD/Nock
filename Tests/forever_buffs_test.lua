@@ -167,10 +167,12 @@ happiness = 3
 B:Refresh(st)
 local function faceEntry() for i = 1, lb.n do if lb[i].coords then return lb[i] end end return nil end
 ok(faceEntry() == nil, "happy pet -> no face")
+ok(st.petFace == false, "happy pet -> state.petFace is false (the pet buffs bar reads it)")
 happiness = 2
 B:Refresh(st)
 local f = faceEntry()
 ok(f and f.exp == 0 and f.dur == 0 and f.coords[1] == 0.1875, "content pet -> the Content face, no countdown")
+ok(st.petFace == f.coords and st.petFaceTex == f.icon, "the face is published on state too, same cell, same texture")
 happiness = 1
 B:Refresh(st)
 f = faceEntry()
@@ -178,6 +180,7 @@ ok(f and f.coords[1] == 0.375, "unhappy pet -> the Unhappy face")
 st.player.inCombat = false
 B:Refresh(st)
 ok(faceEntry() == nil, "out of combat -> no face")
+ok(st.petFace == false, "out of combat -> state.petFace is false")
 st.player.inCombat = true
 petExists = false
 B:Refresh(st)

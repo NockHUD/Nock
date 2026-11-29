@@ -234,5 +234,46 @@ ok(ST.Create(grid, "X", 32, 24, {}, 8) == nil and refused.shown == false, "refus
 ST.RereadAll(t2)
 ok(true, "re-reading with an unavailable tile does not throw")
 
+-- The pet's Frenzy (2026-11-29): the same one-button container, on `pet`,
+-- the pet's helpful auras, filtered to the Frenzy effect.
+_G.CreateFrame = newFrame
+do
+  local ft = ST.Create(grid, "Frenzy", 44, 32, { 19615 }, 8, false, "HELPFUL", "pet")
+  local fc = ft and ft.c
+  ok(fc and fc.unit == "pet" and fc.group.filter == "HELPFUL" and fc.group.opts.candidateFilters.includeSpellIDs[19615] == true,
+     "a pet tile: the pet's helpful auras, the effect id only")
+  ok(ft.unit == "pet", "the tile remembers its unit")
+  local st = ST.Create(grid, "Serpent2", 44, 32, { 1978 })
+  ok(st.c.unit == "target" and st.c.group.filter == "HARMFUL|PLAYER" and st.unit == "target", "a sting tile still reads the target")
+
+  -- Sync: a petAura entry gets its pet container, drained like a grey sting.
+  created = {}
+  local ptiles = {}
+  local fs = slot(nil, 44, 32)
+  fs._entry = { key = "Frenzy", id = 19621, petAura = { 19615 } }
+  local ts = slot("Serpent", 44, 32, true)
+  local penv = { inCombat = true, zoom = 8, idsFor = function(e) return e.petAura or { 1978 } end }
+  ok(ST.Sync(ptiles, { fs, ts }, grid, penv) == true and ptiles.Frenzy == nil, "in combat: the Frenzy tile waits")
+  penv.inCombat = false
+  ST.Sync(ptiles, { fs, ts }, grid, penv)
+  local pc = ptiles.Frenzy and ptiles.Frenzy.c
+  ok(pc and pc.unit == "pet" and pc.group.filter == "HELPFUL" and pc.group.opts.candidateFilters.includeSpellIDs[19615] == true,
+     "sync builds the Frenzy tile on the pet")
+  ok(ptiles.Frenzy.reverse == true, "the Frenzy tile drains as the proc runs out")
+  ok(ptiles.Serpent.c.unit == "target" and ptiles.Serpent.reverse == false, "the sting beside it is unchanged")
+
+  -- A new pet re-reads the pet tiles only.
+  local pr, tr = pc.reread or 0, ptiles.Serpent.c.reread or 0
+  ST.RereadUnit(ptiles, "pet")
+  ok(pc.reread == pr + 1 and (ptiles.Serpent.c.reread or 0) == tr, "a new pet re-reads only the pet tiles")
+  fs.shown = false
+  ST.Sync(ptiles, { fs, ts }, grid, penv)
+  pr = pc.reread
+  ST.RereadUnit(ptiles, "pet")
+  ok(pc.reread == pr, "a parked pet tile is left alone")
+  ST.RereadUnit({ Frenzy = false }, "pet")
+  ok(true, "an unavailable pet tile does not throw")
+end
+
 print(("forever_sting_tiles: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

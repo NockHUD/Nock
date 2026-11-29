@@ -310,6 +310,33 @@ do
   ok(rep:find("GetAuraDataBySpellName(Serpent Sting): ", 1, true) and rep:find("GetAuraDataBySpellName(Scorpid Sting): nil", 1, true), "by-name reads, hit and miss")
   ok(rep:find("target: exists true  guid missing", 1, true), "a missing global reads as missing")
   ok(module:StingSpike("off"):find("hidden", 1, true) and made2[1].shown == false, "off hides the probe")
+
+  -- `/nock probe frenzy`: the same container on `pet`, helpful auras, one
+  -- tile filtered to the Frenzy effect plus an unfiltered control row.
+  local oldC = Nock.Constants
+  Nock.Constants = { REACT_BUFFS = { FRENZY = 19615, FRENZY_TALENT = 19621 } }
+  NAMES[19615], NAMES[19621] = "Frenzy", "Frenzy"
+  function F:CreateTexture() return { SetAllPoints = function() end, SetColorTexture = function() end, SetTexCoord = function() end,
+                                      SetPoint = function() end, SetTexture = function() end, SetDesaturated = function() end,
+                                      SetAlpha = function() end } end
+  _G.C_UnitAuras.GetAuraDataByAuraInstanceID = function() return { spellId = 19615, name = "Frenzy", duration = 8 } end
+  local before = #groups
+  local fr = module:FrenzySpike("")
+  local g1, g2 = groups[before + 1], groups[before + 2]
+  ok(g1 and g2 and g1[2] == "HELPFUL" and g1[4].unit == "pet" and g2[4].unit == "pet", "frenzy: both groups read the pet's buffs")
+  ok(g1[3].maxFrameCount == 1 and g1[3].candidateFilters.includeSpellIDs[19615] == true, "frenzy: one tile filtered to the effect id")
+  ok(g2[3].candidateFilters == nil and g2[3].maxFrameCount == 8, "frenzy: the control row is unfiltered")
+  ok(fr:find("effect 19615: Frenzy | talent 19621: Frenzy", 1, true), "frenzy: ids and names reported")
+  ok(fr:find("GetUnitAuraInstanceIDs(pet, HELPFUL): 1", 1, true) and fr:find("spellId 19615", 1, true), "frenzy: the pet's buffs read through the API")
+  ok(module.events["UNIT_PET"] == "OnFrenzyPet" and module.events["PLAYER_REGEN_ENABLED"] == "OnFrenzyRegen", "frenzy: pet change and combat end are watched")
+  g1[4].updated = nil
+  module:OnFrenzyPet("UNIT_PET", "player")
+  ok(g1[4].updated, "frenzy: a new pet re-reads the container")
+  module:OnFrenzyRegen()
+  local fr2 = module:FrenzySpike("")
+  ok(fr2:find("containers (existing)", 1, true) and fr2:find("readings 0 s ago, leaving combat:", 1, true), "frenzy: second run reuses, keeps the combat-end readings")
+  ok(module:FrenzySpike("off"):find("hidden", 1, true), "frenzy: off hides the probe")
+  Nock.Constants = oldC
   Nock.ForeverAuraRow = nil
 end
 

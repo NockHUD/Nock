@@ -1515,6 +1515,218 @@ function Probe:StingSpike(rest)
   return table.concat(L, "\n")
 end
 
+-- The pet Frenzy spike (feature request 2026-11-28: the pet's Frenzy proc on
+-- the buff row). Frenzy procs off pet crits -- no own cast to stamp a timer
+-- from -- and pet auras are secret in combat, so the only route is the
+-- client-drawn container, here on `pet`: a one-tile container filtered to
+-- the effect id over a Nock slot, and an unfiltered row of every pet buff
+-- under it (the control, which shows the effect even if its id differs).
+-- Wowhead /forever/spell=19621 (talent, 5-rank trait) and =19615 (effect,
+-- 8 s, +30% attack speed); neither is in-game proven yet.
+local FRENZY_W, FRENZY_H, FRENZY_CONTROL = 44, 32, 28
+local FRENZY_SNAPS = 4
+
+-- Every pet buff the API will name (out of combat; in combat it refuses).
+local function frenzyReadings(L, effectName)
+  local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
+  local rr = {}
+  for _, r in ipairs(Probe.RestrictionRows()) do rr[#rr + 1] = r[1] .. "=" .. r[2] end
+  L[#L + 1] = ("  in combat: %s  restrictions: %s"):format(tostring(inCombat), #rr > 0 and table.concat(rr, " ") or "n/a")
+  local function read(fn, ...)
+    if type(fn) ~= "function" then return "missing" end
+    local okc, v = pcall(fn, ...)
+    return okc and describe(v) or "err"
+  end
+  L[#L + 1] = ("  pet: exists %s  dead %s  name %s"):format(
+    read(_G.UnitExists, "pet"), read(_G.UnitIsDead, "pet"), read(_G.UnitName, "pet"))
+  local UA = _G.C_UnitAuras
+  if UA and UA.GetUnitAuraInstanceIDs then
+    local okc, ids = pcall(UA.GetUnitAuraInstanceIDs, "pet", "HELPFUL")
+    local okn, n = pcall(function() return #ids end)
+    if not okc then
+      L[#L + 1] = "  GetUnitAuraInstanceIDs(pet): err " .. tostring(ids)
+    elseif not okn then
+      L[#L + 1] = "  GetUnitAuraInstanceIDs(pet): " .. describe(ids) .. " (no length)"
+    else
+      L[#L + 1] = ("  GetUnitAuraInstanceIDs(pet, HELPFUL): %d"):format(n)
+      for i = 1, math.min(n, 12) do
+        local id = ids[i]
+        local oka, a = pcall(UA.GetAuraDataByAuraInstanceID, "pet", id)
+        L[#L + 1] = ("    #%d instance %s | spellId %s name %s duration %s expires %s source %s"):format(
+          i, describe(id), auraField(a, "spellId"), auraField(a, "name"), auraField(a, "duration"),
+          auraField(a, "expirationTime"), auraField(a, "sourceUnit"))
+        if not oka then L[#L + 1] = "      (data: err)" end
+      end
+    end
+  else
+    L[#L + 1] = "  GetUnitAuraInstanceIDs: missing"
+  end
+  if UA and UA.GetAuraDataBySpellName and effectName then
+    local okc, a = pcall(UA.GetAuraDataBySpellName, "pet", effectName, "HELPFUL")
+    if not okc then
+      L[#L + 1] = ("  GetAuraDataBySpellName(pet, %s): err %s"):format(effectName, tostring(a))
+    elseif a == nil then
+      L[#L + 1] = ("  GetAuraDataBySpellName(pet, %s): nil"):format(effectName)
+    else
+      L[#L + 1] = ("  GetAuraDataBySpellName(pet, %s): spellId %s duration %s expires %s"):format(effectName,
+        auraField(a, "spellId"), auraField(a, "duration"), auraField(a, "expirationTime"))
+    end
+  end
+end
+
+-- A new or re-summoned pet: the container follows the unit's aura events,
+-- not the token moving (the sting lesson), so re-read both.
+function Probe:OnFrenzyPet(event, unit)
+  local fz = self._frenzy
+  if not fz or (unit and unit ~= "player") then return end
+  local r = fz.refresh
+  r.n = r.n + 1
+  if InCombatLockdown and InCombatLockdown() then r.inCombat = r.inCombat + 1 end
+  for _, c in ipairs({ fz.frenzy, fz.control }) do
+    if c then
+      local okc, err = pcall(c.UpdateAllAuras, c)
+      if not okc then r.err = r.err + 1; r.lastErr = tostring(err) end
+    end
+  end
+end
+
+-- The fight just ended: the 8 s proc may still be on the pet, and the API
+-- names it again -- the moment to learn the effect's real id.
+function Probe:OnFrenzyRegen()
+  local fz = self._frenzy
+  if not fz then return end
+  local L = {}
+  L.at = GetTime()
+  L.label = "leaving combat"
+  frenzyReadings(L, fz.effectName)
+  fz.snaps[#fz.snaps + 1] = L
+  if #fz.snaps > FRENZY_SNAPS then table.remove(fz.snaps, 1) end
+end
+
+function Probe:FrenzySpike(rest)
+  local fz = self._frenzy
+  if rest == "off" then
+    if fz then pcall(function() fz.slot:Hide(); if fz.control then fz.control:Hide() end end) end
+    return "frenzy probe: hidden (`/nock probe frenzy` shows it again)"
+  end
+  local RB = Nock.Constants.REACT_BUFFS
+  local L = {}
+  local function step(name, fn)
+    local okc, err = pcall(fn)
+    L[#L + 1] = ("  %s: %s"):format(name, okc and "ok" or ("err " .. tostring(err)))
+    return okc
+  end
+  local function plainName(id)
+    local n = Nock.Flavor.Plain(Nock.API.SpellName(id))
+    return type(n) == "string" and n or nil
+  end
+  local effectId, talentId = RB.FRENZY, RB.FRENZY_TALENT
+  local effectName, talentName = plainName(effectId), plainName(talentId)
+  L[#L + 1] = ("effect %d: %s | talent %d: %s"):format(effectId, tostring(effectName), talentId, tostring(talentName))
+  local known = {}
+  for _, fn in ipairs({ "IsPlayerSpell", "IsSpellKnown" }) do
+    local f = _G[fn]
+    if type(f) == "function" then
+      local okc, v = pcall(f, talentId)
+      known[#known + 1] = ("%s %s"):format(fn, okc and describe(v) or "err")
+    end
+  end
+  local SB = _G.C_SpellBook
+  if SB and SB.IsSpellKnown then
+    local okc, v = pcall(SB.IsSpellKnown, talentId)
+    known[#known + 1] = "C_SpellBook.IsSpellKnown " .. (okc and describe(v) or "err")
+  end
+  L[#L + 1] = "talent known: " .. (#known > 0 and table.concat(known, " | ") or "no API")
+  local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
+
+  if not fz then
+    L[#L + 1] = ("containers (new, built %s):"):format(inCombat and "IN COMBAT" or "out of combat")
+    fz = { log = {}, snaps = {}, refresh = { n = 0, inCombat = 0, err = 0 } }
+    local AU = _G.AnchorUtil or {}
+    local axis, dir = AU.FlowLayoutAxis or {}, AU.FlowDirection or {}
+    local AR = Nock.ForeverAuraRow
+    local set = AR and AR.IdTable and AR.IdTable({ effectId }) or { [effectId] = true }
+    if not step("slot", function()
+      local slot = CreateFrame("Frame", "NockProbeFrenzySlot", UIParent)
+      slot:SetSize(FRENZY_W, FRENZY_H)
+      slot:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
+      slot:SetFrameStrata("HIGH")
+      local bg = slot:CreateTexture(nil, "BACKGROUND")
+      bg:SetAllPoints(slot)
+      bg:SetColorTexture(0, 0, 0, 1)
+      local idle = slot:CreateTexture(nil, "ARTWORK")
+      idle:SetPoint("TOPLEFT", slot, "TOPLEFT", 1, -1)
+      idle:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -1, 1)
+      idle:SetTexture(Nock.API.SpellIcon(effectId))
+      idle:SetTexCoord(0.08, 0.92, 0.2, 0.8)
+      idle:SetDesaturated(true)
+      idle:SetAlpha(0.4)
+      fz.slot = slot
+    end) then return table.concat(L, "\n") end
+    local function build(label, name, parent, anchor, group, w, h, maxFrames, filters)
+      local c
+      if not step(label .. " CreateFrame", function()
+        c = CreateFrame("AuraContainer", name, parent, "CustomAuraContainerTemplate")
+      end) then return nil end
+      step(label .. " anchor", function() anchor(c) end)
+      step(label .. " SetUnit(pet)", function() c:SetUnit("pet") end)
+      step(label .. " flow layout", function()
+        c:SetFlowLayoutAxis(axis.Horizontal or 0)
+        c:SetFlowLayoutGrowthDirection(dir.Right or 1, dir.Down or -1)
+        c:SetFlowLayoutAnchorPoint("TOPLEFT")
+      end)
+      step(label .. " AddAuraGroup(HELPFUL)", function()
+        c:AddAuraGroup(group, "HELPFUL", {
+          maxFrameCount = maxFrames,
+          candidateFilters = filters,
+          initializeFrame = function(b) styleStingButton(b, w, h, fz.log) end,
+          layout = { elementWidth = w, elementHeight = h, elementSpacing = 2 },
+        })
+      end)
+      step(label .. " enable + show", function() c:SetEnabled(true); c:Show() end)
+      return c
+    end
+    fz.frenzy = build("frenzy", "NockProbeFrenzyContainer", fz.slot, function(c)
+      c:SetPoint("TOPLEFT", fz.slot, "TOPLEFT", 0, 0)
+      c:SetFrameLevel(fz.slot:GetFrameLevel() + 5)
+    end, "frenzy", FRENZY_W, FRENZY_H, 1, { includeSpellIDs = set })
+    fz.control = build("control", "NockProbeFrenzyControl", UIParent, function(c)
+      c:SetPoint("TOPLEFT", fz.slot, "BOTTOMLEFT", 0, -10)
+      c:SetFrameStrata("HIGH")
+    end, "petall", FRENZY_CONTROL, FRENZY_CONTROL, 8, nil)
+    self._frenzy = fz
+    step("UNIT_PET", function() self:RegisterEvent("UNIT_PET", "OnFrenzyPet") end)
+    step("PLAYER_REGEN_ENABLED", function() self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnFrenzyRegen") end)
+  else
+    L[#L + 1] = "containers (existing):"
+    pcall(function() fz.slot:Show(); if fz.control then fz.control:Show() end end)
+  end
+  fz.effectName = effectName
+  if fz.frenzy then step("frenzy UpdateAllAuras", function() fz.frenzy:UpdateAllAuras() end) end
+  if fz.control then step("control UpdateAllAuras", function() fz.control:UpdateAllAuras() end) end
+  local handed, refused = 0, 0
+  for i = 1, #fz.log do
+    if fz.log[i]:find(": ok", 1, true) then handed = handed + 1 else refused = refused + 1; L[#L + 1] = fz.log[i] end
+  end
+  L[#L + 1] = ("buttons built: %d (hand-overs ok %d, refused %d)"):format(math.floor(#fz.log / 3 + 0.5), handed, refused)
+  local r = fz.refresh
+  L[#L + 1] = ("re-read on pet change: changes %d (in combat %d) | refused %d%s"):format(
+    r.n, r.inCombat, r.err, r.lastErr and (" | last: " .. r.lastErr) or "")
+
+  L[#L + 1] = "readings now:"
+  frenzyReadings(L, effectName)
+  local now = GetTime()
+  for i = 1, #fz.snaps do
+    local s = fz.snaps[i]
+    L[#L + 1] = ("readings %.0f s ago, %s:"):format(now - s.at, s.label)
+    for j = 1, #s do L[#L + 1] = s[j] end
+  end
+  if #fz.snaps == 0 then L[#L + 1] = "no fight ended yet (the pet's buffs are read the moment combat drops)" end
+  L[#L + 1] = "look below the screen centre: a greyed Frenzy slot (lights up with a countdown when the filtered container sees the proc), and a row under it for every pet buff."
+  L[#L + 1] = "`/nock probe frenzy off` hides both; `/nock probe talents` dumps the trait tree (Frenzy's rank)."
+  return table.concat(L, "\n")
+end
+
 -- The range-ladder probe (Range Finder ladder, 2026-09-24): which range
 -- checks answer on Forever, whether they stay plain in combat, and in which
 -- order they flip as the hunter walks away from a target. Records a row every
@@ -2726,6 +2938,8 @@ function Probe:Show(which, rest)
     text = self:ContainerSpike()
   elseif which == "sting" then
     text = self:StingSpike(rest)
+  elseif which == "frenzy" then
+    text = self:FrenzySpike(rest)
   elseif which == "aura" then
     local name, id = (rest or ""):match("^(.-)%s*(%d*)$")
     if name == "" then name = "Quick Shots" end

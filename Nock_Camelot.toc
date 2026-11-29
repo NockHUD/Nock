@@ -78,6 +78,7 @@ Forever\MirrorTimers.lua
 Forever\Auras.lua
 Forever\Buffs.lua
 Forever\AuraRow.lua
+Forever\PetBuffBar.lua
 Forever\StingTiles.lua
 Modules\ManaTickEngine.lua
 Forever\ManaTick.lua
@@ -111,6 +112,7 @@ UI\Frame_CooldownTiles.lua
 UI\Frame_ReactPetRow.lua
 UI\Frame_ReactCorners.lua
 UI\Frame_ReactBuffs.lua
+UI\Frame_PetBuffs.lua
 UI\Frame_AggroWarning.lua
 UI\Frame_Warnings.lua
 UI\Frame_ConsumeBanner.lua

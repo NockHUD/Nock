@@ -155,6 +155,8 @@ function BuffLedger:Refresh(state)
     end
   end
   local face = self:PetFace(state)
+  -- The pet buffs bar (UI/Frame_PetBuffs.lua) draws the face itself.
+  state.petFace, state.petFaceTex = face or false, HAPPINESS_TEX
   if face then
     n = n + 1
     local e = lb[n]

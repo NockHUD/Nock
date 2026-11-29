@@ -109,8 +109,8 @@ function ReactBuffs:OnInitialize()
     -- smaller centred line above it: the row grows upward, the glue holds
     -- its bottom edge.
     if self._auraRow then
-      local row, pet = sizes()
-      panel:SetHeight(Nock.ForeverAuraRow.LineHeight(row, pet))
+      local _, pet = sizes()
+      panel:SetHeight(self:PanelHeight())
       for i = 1, MAX_ICONS do Nock.UI.SetReactSlotSize(self._slots[i], pet) end
       self:ApplyAuraRowScale()
     end
@@ -176,6 +176,16 @@ end
 -- The row's height (the slot size).
 function ReactBuffs:ContentHeight()
   return (sizes())
+end
+
+-- Forever: two lines (the client row, the pet line over it) unless the pet
+-- buffs bar has the pet line; then one, so the bar stacks right on the row.
+function ReactBuffs:PanelHeight()
+  local row, pet = sizes()
+  if not self._auraRow then return row end
+  local p = Nock.db and Nock.db.profile
+  if Nock.UI.PetBuffBarOn and Nock.UI.PetBuffBarOn(p) then return row end
+  return Nock.ForeverAuraRow.LineHeight(row, pet)
 end
 
 -- The frame the row hangs from in the current mode: the React cluster in
@@ -459,6 +469,8 @@ function ReactBuffs:ApplyAuraRowScale()
   self._scalePending = false
   local row = sizes()
   pcall(self._auraRow.SetScale, self._auraRow, row / REACT.ICON)
+  local AR = Nock.ForeverAuraRow
+  if AR and AR.EachButton and AR.Inset then AR.EachButton(self._auraRow, AR.Inset) end
 end
 
 -- Forever: the hide / pin lists into the container's filters. Out of combat
@@ -488,7 +500,7 @@ function ReactBuffs:OnVisualsChanged()
   for i = 1, MAX_ICONS do
     Nock.UI.SetReactSlotSize(self._slots[i], AR and pet or row)
   end
-  self.frame:SetHeight(AR and AR.LineHeight(row, pet) or row)
+  self.frame:SetHeight(self:PanelHeight())
   self._lastN = nil   -- re-lay the tiles at the new size
   -- Forever: the client's buttons take the font too (size and fonts only;
   -- nothing is read back from them). They stay at the reference size inside
@@ -682,8 +694,11 @@ function ReactBuffs:Refresh(state)
 
     if Nock.Flavor and Nock.Flavor.forever then
       -- Forever: own-cast buffs from the ledger (Forever/Buffs.lua). The TBC
-      -- scans below read auras, which are secret in combat there.
-      local lb = state.ledgerBuffs
+      -- scans below read auras, which are secret in combat there. The ledger
+      -- holds only the pet line (Mend, Feed, the face): the pet buffs bar
+      -- (UI/Frame_PetBuffs.lua) draws those while it is on.
+      local barOn = Nock.UI.PetBuffBarOn and Nock.UI.PetBuffBarOn(p)
+      local lb = (not barOn) and state.ledgerBuffs or nil
       for i = 1, (lb and lb.n or 0) do addItem(items, lb[i].icon, lb[i].exp, lb[i].dur, nil, false, lb[i].coords) end
     else
 

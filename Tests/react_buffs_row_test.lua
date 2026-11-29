@@ -407,8 +407,48 @@ do
   _G.InCombatLockdown = function() return false end
   RB:OnRegenEnabled()
   ok(scaled == 1.5 and RB._scalePending == false, "combat ends: container scaled 39/26")
+  local oldAR, reinset = Nock.ForeverAuraRow, nil
+  Nock.ForeverAuraRow = { Inset = function() end, EachButton = function(c, fn) reinset = fn end }
+  RB:ApplyAuraRowScale()
+  ok(reinset == Nock.ForeverAuraRow.Inset, "a scale change re-measures the buttons' one-pixel edge")
+  Nock.ForeverAuraRow = oldAR
   RB._auraRow = nil
   Nock.db.profile.reactBuffIconSize = nil
+end
+
+-- Forever: the pet buffs bar (UI/Frame_PetBuffs.lua) takes the pet line. While
+-- it is on, the ledger's pet entries stay off the row; off, they come back at
+-- once (no combat gate: they are Nock's own slots).
+do
+  local oldFlavor = Nock.Flavor
+  Nock.Flavor = { forever = true, Plain = function(v) return v end }
+  st.ledgerBuffs = { n = 1, { icon = "icon-mend", exp = 1009, dur = 10 } }
+  Nock.UI.PetBuffBarOn = function(p) return p.petBuffBar ~= false end
+  refresh()
+  ok(#painted == 0, "pet buffs bar on: the buff row draws no pet line (" .. labels() .. ")")
+  Nock.db.profile.petBuffBar = false
+  refresh()
+  ok(#painted == 1 and painted[1].icon == "icon-mend", "pet buffs bar off: the pet line is back (" .. labels() .. ")")
+  Nock.db.profile.petBuffBar = nil
+  Nock.UI.PetBuffBarOn = nil
+  refresh()
+  ok(#painted == 1, "no pet buffs bar module: the pet line stays")
+  -- With the bar on, the row is one line high: the bar stacks right on it.
+  local oldAR = Nock.ForeverAuraRow
+  Nock.ForeverAuraRow = { LineHeight = function(r, pt) return r + 2 + pt end, EachButton = function() end, ApplyFilters = function() end }
+  RB._auraRow = { SetScale = function() end }
+  Nock.UI.PetBuffBarOn = function(p) return p.petBuffBar ~= false end
+  RB:OnVisualsChanged()
+  ok(RB.frame:GetHeight() == 26, "bar on: the row drops its pet line's height")
+  Nock.db.profile.petBuffBar = false
+  RB:OnVisualsChanged()
+  ok(RB.frame:GetHeight() == 26 + 2 + 20, "bar off: the pet line's height is back")
+  Nock.db.profile.petBuffBar = nil
+  Nock.UI.PetBuffBarOn = nil
+  RB._auraRow = nil
+  Nock.ForeverAuraRow = oldAR
+  Nock.Flavor = oldFlavor
+  st.ledgerBuffs = nil
 end
 
 print(("react_buffs_row_test: %d passed, %d failed"):format(pass, fail))

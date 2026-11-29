@@ -17,7 +17,7 @@ A.KEEP = {
   iconSize = true, warningIconSize = true, helpersIconSize = true, helpersScale = true,
   practiceScale = true,
   -- Size & Elements: the corner and buff-row sizes are the headline numbers there.
-  reactCornerIconSize = true, reactBuffIconSize = true,
+  reactCornerIconSize = true, reactBuffIconSize = true, petBuffIconSize = true,
   -- The Forever range cues' previews: a sound row without its preview is
   -- half a row (Alerts -> Sounds -> Range).
   cueDeadZonePreview = true, cueMeleePreview = true, cueInRangePreview = true, cueOutOfRangePreview = true,

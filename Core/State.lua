@@ -204,6 +204,10 @@ Nock.state = {
   -- Forever: Buff ledger timers by catalog key (Forever/Buffs.lua), e.g.
   -- ledgerTimers.Feed = { exp, dur } while Feed Pet runs. Entries are reused.
   ledgerTimers = {},
+  -- Forever: the pet's happiness face for the pet buffs bar (Forever/Buffs.lua):
+  -- the UI-PetHappiness cell's coords (in combat, pet out, not Happy) or false.
+  petFace = false,
+  petFaceTex = false,
   -- Forever: the pet (Forever/Pet.lua). happiness 1 Unhappy / 2 Content /
   -- 3 Happy, nil = no pet or unreadable; damagePct from GetPetHappiness.
   pet = { exists = false, dead = false, loneWolf = false, happiness = nil, damagePct = nil },

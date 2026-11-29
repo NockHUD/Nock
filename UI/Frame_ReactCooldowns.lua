@@ -97,6 +97,7 @@ function ReactCooldownsView:OnInitialize()
     self._stingDirty = true   -- the first Rebuild ran above, before the tiles existed
     self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnStingTarget")
     self:RegisterEvent("SPELLS_CHANGED",        "OnStingSpells")
+    self:RegisterEvent("UNIT_PET",              "OnStingPet")
   end
 end
 
@@ -116,6 +117,7 @@ end
 -- spellbook's id, under the client's (localized) name for rank 1. The
 -- unified tile (entry.stings) takes every covered sting's ids.
 function STING_ENV.idsFor(entry)
+  if entry.petAura then return entry.petAura end
   local ST = Nock.ForeverStingTiles
   if stingBook == nil then stingBook = (Nock.ForeverSpellbookNames and Nock.ForeverSpellbookNames()) or false end
   local book = stingBook or nil
@@ -148,13 +150,24 @@ end
 -- container is greyed only while the client built that container (`tiles`
 -- holds false for a refused one, which would otherwise stay grey for good).
 -- Pure; nil tiles = TBC.
+-- A pet-aura tile (Frenzy) is greyed whenever its container exists: the
+-- slot is the "down" look, the client's lit button covers it while up.
 function ReactCooldownsView.StingGrey(p, entry, tiles)
-  if p.gridStingGrey ~= true or entry.debuff ~= true or tiles == nil then return false end
+  if tiles == nil then return false end
+  if entry.petAura then return tiles[entry.key] and true or false end
+  if p.gridStingGrey ~= true or entry.debuff ~= true then return false end
   return tiles[entry.key] and true or false
 end
 
 function ReactCooldownsView:OnStingTarget()
   Nock.ForeverStingTiles.RereadAll(self._stingTiles)
+end
+
+-- A new or re-summoned pet: the pet tiles follow the unit's aura events, not
+-- the token moving to another pet, so they re-read.
+function ReactCooldownsView:OnStingPet(event, unit)
+  if unit ~= "player" or not self._stingTiles then return end
+  Nock.ForeverStingTiles.RereadUnit(self._stingTiles, "pet")
 end
 
 -- A new rank brings a new aura id: the filters are checked at the next sync.

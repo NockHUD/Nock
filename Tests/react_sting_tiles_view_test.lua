@@ -12,6 +12,7 @@ _G.InCombatLockdown = function() return inCombat end
 
 local syncs, rereads, stale = {}, 0, 0
 local pendingNext = false
+local petRereads = {}
 local NAMES = { [1978] = "Serpent Sting", [13549] = "Serpent Sting", [13550] = "Renamed", [777] = "Custom Sting", [3034] = "Viper Sting", [14279] = "Viper Sting" }
 local Nock = {
   Constants = { REACT_CD_ROWS = {} },
@@ -34,6 +35,7 @@ Nock.ForeverStingTiles = {
     return pendingNext
   end,
   RereadAll = function() rereads = rereads + 1 end,
+  RereadUnit = function(tiles, unit) petRereads[#petRereads + 1] = unit end,
   MarkIdsStale = function() stale = stale + 1 end,
 }
 local view
@@ -64,6 +66,9 @@ ok(SG({ gridStingGrey = true }, { key = "Serpent", debuff = true }, {}) == false
 ok(SG({ gridStingGrey = true }, { key = "KC" }, { KC = { c = {} } }) == false, "not greyed: not a sting")
 ok(SG({}, { key = "Serpent", debuff = true }, { Serpent = { c = {} } }) == false, "not greyed: toggle off")
 ok(SG({ gridStingGrey = true }, { key = "Serpent", debuff = true }, nil) == false, "not greyed: TBC, no tile set")
+-- The pet's Frenzy tile is greyed whenever its container exists, toggle or not.
+ok(SG({}, { key = "Frenzy", petAura = { 19615 } }, { Frenzy = { c = {} } }) == true, "Frenzy: greyed while down, whatever the sting toggle")
+ok(SG({}, { key = "Frenzy", petAura = { 19615 } }, { Frenzy = false }) == false, "Frenzy: not greyed when the client refused the container")
 
 view:Refresh(state)
 ok(#syncs == 1, "a clean tile set is not synced again")
@@ -77,6 +82,8 @@ ok(table.concat(ids, " ") == "777", "no rank list: the entry's own id")
 -- The unified tile: every covered sting's ids (a key without ranks is skipped).
 ids = syncs[1].idsFor({ key = "Sting", id = 1978, name = "Serpent Sting", stings = { "Serpent", "Scorpid", "Viper" } })
 ok(table.concat(ids, " ") == "1978 13549 1300001 3034 14279", "unified tile: the ids of every sting it covers")
+ids = syncs[1].idsFor({ key = "Frenzy", id = 19621, petAura = { 19615 } })
+ok(table.concat(ids, " ") == "19615", "a pet-aura entry: its effect ids as they are")
 
 -- Work left waiting by combat is picked up by the tick once combat ends.
 inCombat = true
@@ -117,6 +124,11 @@ view._stingTiles.Serpent = { c = {} }
 view._stingDirty = false
 view:OnStingSpells()
 ok(stale == 1 and view._stingDirty == true, "a spellbook change re-checks the ids at the next tick")
+
+view:OnStingPet("UNIT_PET", "player")
+ok(petRereads[1] == "pet", "a new pet re-reads the pet tiles")
+view:OnStingPet("UNIT_PET", "target")
+ok(#petRereads == 1, "another unit's pet change is ignored")
 
 -- TBC (no tile set): the tick never touches the sting code.
 view._stingTiles, view._stingDirty, view._stingAfterCombat = nil, nil, nil

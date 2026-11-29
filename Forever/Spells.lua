@@ -189,6 +189,13 @@ Spells.TRACKED = {
   -- to them.
   { key = "Sting",     id = 1978,    name = "Serpent Sting",   label = "Sting",   title = "Sting (any)", cat = "Class", row = 1, debuff = true,
     stings = { "Serpent", "Scorpid", "Viper" } },
+  -- The pet's Frenzy (user request 2026-11-29): a passive talent whose tile is
+  -- timed by the Frenzy effect on the pet (8 s, +30% attack speed), drawn over
+  -- the tile by a client container on `pet` (Forever/StingTiles.lua), greyed
+  -- while down. `petAura` = the effect ids (Constants.REACT_BUFFS.FRENZY);
+  -- this catalog is Forever's id table. Probed 2026-11-28 (`/nock probe
+  -- frenzy`). Not on the default grid: added from the board.
+  { key = "Frenzy",   id = 19621,   name = "Frenzy",          label = "Frenzy",  talent = true, cat = "Talent", row = 2, petAura = { 19615 } },
   -- Racials of the races that can be hunters on Forever (human, dwarf,
   -- night elf, orc, tauren, troll; the Skyborne actives are glides and
   -- regen buffs, not combat cooldowns). Forever reworked the racial kits

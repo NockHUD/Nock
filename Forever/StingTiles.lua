@@ -126,15 +126,17 @@ end
 -- keeps its plain tile. Out of combat only (the caller's rule). `reverse`:
 -- the swipe drains (gridStingGrey). `filter` defaults to ST.FILTER (own
 -- auras); the corner mark passes "HARMFUL" to take any hunter's mark.
-function ST.Create(parent, key, w, h, ids, zoom, reverse, filter)
+-- `unit` defaults to "target"; the pet's Frenzy tile passes "pet".
+function ST.Create(parent, key, w, h, ids, zoom, reverse, filter, unit)
   local okc, c = pcall(CreateFrame, "AuraContainer", "NockStingTile" .. key, parent, "CustomAuraContainerTemplate")
   if not okc or not c then return nil end
-  local tile = { c = c, key = key, w = w, h = h, zoom = zoom, buttons = {}, sig = ST.Signature(ids), reverse = reverse == true }
+  unit = unit or "target"
+  local tile = { c = c, key = key, w = w, h = h, zoom = zoom, buttons = {}, sig = ST.Signature(ids), reverse = reverse == true, unit = unit }
   local AU = _G.AnchorUtil or {}
   local axis, dir = AU.FlowLayoutAxis or {}, AU.FlowDirection or {}
   local sort, sdir = _G.AuraContainerSortMethod or {}, _G.AuraContainerSortDirection or {}
   local okb = pcall(function()
-    c:SetUnit("target")
+    c:SetUnit(unit)
     c:SetFlowLayoutAxis(axis.Horizontal or 0)
     c:SetFlowLayoutGrowthDirection(dir.Right or 1, dir.Down or -1)
     c:SetFlowLayoutAnchorPoint("TOPLEFT")
@@ -214,7 +216,9 @@ end
 
 -- Bring the view's tiles (`tiles`: entry key -> tile, or false for one the
 -- client refused) in line with the grid's slots: every shown slot holding a
--- `debuff` entry gets its container over it, the rest are parked.
+-- `debuff` entry (a sting on the target) or a `petAura` entry (a buff on the
+-- pet: Frenzy) gets its container over it, the rest are parked. A pet tile
+-- always drains (it is greyed while down, like a grey sting).
 -- `env.idsFor(entry)` names the sting's ids; `env.reverse` drains the swipes
 -- (gridStingGrey), applied at once. Building, resizing and re-filtering wait
 -- for the end of combat: returns true while something waits, so the caller
@@ -225,21 +229,26 @@ function ST.Sync(tiles, slots, parent, env)
   for k in pairs(live) do live[k] = nil end
   for _, slot in ipairs(slots) do
     local e = slot._entry
-    if e and e.debuff and slot:IsShown() then
+    if e and (e.debuff or e.petAura) and slot:IsShown() then
       local w, h = slot:GetWidth(), slot:GetHeight()
+      local pet = e.petAura ~= nil
+      local reverse = pet or env.reverse == true
       local tile = tiles[e.key]
       if tile == nil then
         if env.inCombat then
           pending = true
+        elseif pet then
+          tile = ST.Create(parent, e.key, w, h, env.idsFor(e) or {}, env.zoom, true, "HELPFUL", "pet") or false
+          tiles[e.key] = tile
         else
-          tile = ST.Create(parent, e.key, w, h, env.idsFor(e) or {}, env.zoom, env.reverse == true) or false
+          tile = ST.Create(parent, e.key, w, h, env.idsFor(e) or {}, env.zoom, reverse) or false
           tiles[e.key] = tile
         end
       end
       if tile then
         live[e.key] = true
         if not place(tile, slot) then pending = pending or env.inCombat end
-        if (env.reverse == true) ~= (tile.reverse == true) then setReverse(tile, env.reverse == true) end
+        if reverse ~= (tile.reverse == true) then setReverse(tile, reverse) end
         if env.inCombat then
           if tile.w ~= w or tile.h ~= h or tile.zoom ~= env.zoom then pending = true end
           -- the ids may have moved too: looked at again after combat
@@ -276,5 +285,12 @@ end
 function ST.RereadAll(tiles)
   for _, tile in pairs(tiles) do
     if tile and not tile.parked then pcall(tile.c.UpdateAllAuras, tile.c) end
+  end
+end
+
+-- A new pet (UNIT_PET): only the tiles on that unit re-read.
+function ST.RereadUnit(tiles, unit)
+  for _, tile in pairs(tiles) do
+    if tile and not tile.parked and tile.unit == unit then pcall(tile.c.UpdateAllAuras, tile.c) end
   end
 end

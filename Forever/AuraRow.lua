@@ -52,6 +52,21 @@ function AuraRow.DurationFormat()
   return AuraRow._durationFormat
 end
 
+-- The ground and icon inset by one DEVICE pixel of the button, so the black
+-- edge stays whole at any container scale (a 1-unit inset fell under a pixel
+-- in the pet bar's 22/26 container and the top edge vanished, 2026-11-29).
+-- Re-run after a scale change. Size and points only: safe on a client button.
+function AuraRow.Inset(b)
+  local g, i = b._nockGround, b._nockIcon
+  if not (g and i) then return end
+  local e = (Nock.UI and Nock.UI.PixelEdge and Nock.UI.PixelEdge(b)) or 1
+  for _, r in ipairs({ g, i }) do
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", b, "TOPLEFT", e, -e)
+    r:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -e, e)
+  end
+end
+
 -- One button in the HUD's tile look: black 1 px edge, dark ground, the icon
 -- inset one unit with the spell-icon crop, the countdown centred in the
 -- React font. `time`/`label` are named so SetReactSlotSize can size the
@@ -63,13 +78,10 @@ function AuraRow.Style(b, size)
   edge:SetAllPoints(b)
   edge:SetColorTexture(0, 0, 0, 1)
   local ground = b:CreateTexture(nil, "BACKGROUND")
-  ground:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
-  ground:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
   ground:SetColorTexture(SLOT_BG[1], SLOT_BG[2], SLOT_BG[3], SLOT_BG[4])
   local icon = b:CreateTexture(nil, "ARTWORK")
-  icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
-  icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
   icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b._nockGround, b._nockIcon = ground, icon
   -- The countdown fills the tile and centres inside it: the client sets
   -- its text, so the string must not depend on its own measured size for
   -- the centre (a self-sized string sat up-left, 2026-09-23).
@@ -83,9 +95,13 @@ function AuraRow.Style(b, size)
   b.time, b.label = time, label
   b._timeBoxed = true  -- SetReactSlotSize nudges both corners, not a centre
   if Nock.UI and Nock.UI.SetReactSlotSize then Nock.UI.SetReactSlotSize(b, size) else b:SetSize(size, size) end
+  AuraRow.Inset(b)
   b:SetIcon(icon)
   local fmt = AuraRow.DurationFormat()
   if not (fmt and pcall(b.SetDurationText, b, time, fmt)) then b:SetDurationText(time) end
+  -- No tooltip over the HUD (user, 2026-11-29; the sting tiles' rule). Both
+  -- the buff row and the pet buffs bar style their buttons here.
+  pcall(b.EnableMouse, b, false)
 end
 
 -- The container's width is a secret in combat, but the CLIENT places a frame

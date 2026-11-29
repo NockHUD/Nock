@@ -155,6 +155,25 @@ ok(hk and hk.type == "toggle" and hk.name == "Hawk bars on the tile" and (hk.des
 for _, p in ipairs({ "hud.react.tabBars", "hud.react.tabSize", "hud.react.tabSkin", "hud.react.tabGrid" }) do
   ok(nodeAt(opts, p) ~= nil, p .. " kept")
 end
+-- The pet buffs bar (2026-11-29): its card on the Buff Row tab.
+do
+  local on, sz, rs = nodeAt(opts, "hud.react.tabProcs.petBuffBar"), nodeAt(opts, "hud.react.tabProcs.petBuffIconSize"), nodeAt(opts, "hud.react.tabProcs.petBuffReset")
+  ok(on and on.type == "toggle" and on.name == "Pet buffs bar" and (on.desc or ""):find("Frenzy"), "pet buffs bar: the switch")
+  ok(sz and sz.type == "range" and sz.min == 16 and sz.max == 40 and sz.step == 1, "pet buffs bar: icon size 16..40")
+  ok(rs and rs.type == "execute" and rs.name == "Reset position", "pet buffs bar: reset position")
+  local prof = Nock.db.profile
+  ok(on.get() == true, "on by default")
+  on.set(nil, false)
+  ok(prof.petBuffBar == false and sz.disabled() == true and rs.disabled() == true, "off: size and reset greyed")
+  on.set(nil, true)
+  ok(prof.petBuffBar == true and not sz.disabled(), "on again: size enabled")
+  sz.set(nil, 30)
+  ok(prof.petBuffIconSize == 30 and sz.get() == 30, "the size is stored")
+  prof.petBuffPosition = { point = "CENTER", x = 1, y = 2 }
+  rs.func()
+  ok(prof.petBuffPosition == false, "reset clears the stored position")
+  prof.petBuffIconSize, prof.petBuffBar = nil, nil
+end
 
 -- The cooldown board (UI/Settings_CooldownBoard.lua) replaces the per-row
 -- lists, the custom list and the ID form on Forever.
@@ -190,7 +209,7 @@ for _, p in ipairs({
   "hud.react.tabSize.reactShowCastBar", "hud.react.tabSize.castBarCard", "hud.react.tabSize.hideBlizzardCastBar", "hud.react.tabSize.reactShowGrid", "hud.react.tabSize.reactShowPetRow", "hud.react.tabSize.reactPetRowW", "hud.react.tabSize.reactPetRowH",
   "hud.react.tabSize.reactCastH", "hud.react.tabSkin.reactColorCastFill",
   "hud.react.tabSize.reactShowRangeBar", "hud.react.tabSize.reactShowAspectIcon", "hud.react.tabSize.reactShowMarkIcon",
-  "hud.react.tabSize.cornersCard", "hud.react.tabSize.reactCornerIconSize", "hud.react.tabProcs.reactBuffIconSize", "hud.react.tabProcs.reactBuffRowsF", "hud.react.tabProcs.procNowRefresh", "hud.react.tabProcs.procPinAdd", "hud.react.tabProcs.procHideAdd", "hud.react.tabSkin.reactColorRangeSweet",
+  "hud.react.tabSize.cornersCard", "hud.react.tabSize.reactCornerIconSize", "hud.react.tabProcs.reactBuffIconSize", "hud.react.tabProcs.reactBuffRowsF", "hud.react.tabProcs.petBuffBar", "hud.react.tabProcs.petBuffIconSize", "hud.react.tabProcs.petBuffReset", "hud.react.tabProcs.procNowRefresh", "hud.react.tabProcs.procPinAdd", "hud.react.tabProcs.procHideAdd", "hud.react.tabSkin.reactColorRangeSweet",
   "hud.react.tabSize.reactManaTick", "hud.react.tabSize.reactManaTickDirCombat",
   "hud.react.tabSize.reactAutoH", "hud.react.tabSize.barHeightsCard", "hud.react.tabSkin.reactColorAutoFill", "hud.react.tabSkin.reactFont", "hud.react.tabSkin.reactBarTexture",
   "general.scale", "general.lockAll", "general.minimapIcon", "general.grpMedia", "general.grpVisibility", "general.editGridShow",
@@ -451,6 +470,7 @@ do
     ok(a[k] ~= nil, "row " .. k)
   end
   ok(a.kbFill == nil and a.kbEmpty == nil, "no Start from: a bind always starts empty")
+  ok(a.kbPadClash ~= nil and a.kbPadClash.hidden() == true, "pad clash row: hidden with no bind")
   local Wm = Nock.OptionsWalk
   ok(Wm.Meta(a.kbHeader) and Wm.Meta(a.kbHeader).board == "keybinds", "the card is the key binds board")
   ok(a.kbName.hidden() == true and a.kbNew.hidden ~= true, "empty: the editor hides, New stays")

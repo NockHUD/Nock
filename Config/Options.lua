@@ -6605,7 +6605,7 @@ local function buildOptionsTable()
     local procDep = function() return notReact() or Nock.db.profile.reactBuffRows == false end
     procArgs.reactBuffRowsF = {
       type = "toggle", name = "Buff row",
-      desc = "Your short buffs and procs in a row above the cluster, your pet's in a smaller line over it.",
+      desc = "Your short buffs and procs in a row above the cluster. Your pet's buffs go on the pet buffs bar while it is on, otherwise in a smaller line over this row.",
       order = 1, width = "full",
       hidden = notForever, disabled = notReact,
       get = function() return Nock.db.profile.reactBuffRows ~= false end,
@@ -6618,6 +6618,35 @@ local function buildOptionsTable()
       hidden = notForever, disabled = procDep,
       get = function() return Nock.db.profile.reactBuffIconSize or 26 end,
       set = function(_, v) visualsSet(_, "reactBuffIconSize", v) end,
+    }
+    -- The pet buffs bar (UI/Frame_PetBuffs.lua, 2026-11-29): its own frame,
+    -- moved with the HUD unlocked; its card sits on this tab.
+    local petBarOff = function() return Nock.db.profile.petBuffBar == false end
+    procArgs.petBuffBar = {
+      type = "toggle", name = "Pet buffs bar",
+      desc = "Your pet's buffs in a bar of their own: Mend Pet, Feed Pet, Frenzy and anything else on the pet lasting 60 s or less, with the game's own countdowns. Off puts Mend and Feed back on the buff row.",
+      order = 3, width = "full",
+      hidden = notForever,
+      get = function() return Nock.db.profile.petBuffBar ~= false end,
+      set = function(_, v) visualsSet(_, "petBuffBar", v and true or false) end,
+    }
+    procArgs.petBuffIconSize = {
+      type = "range", name = "Pet buff icon size",
+      desc = "Edge length of the pet buffs bar's icons, in pixels. A change made in combat applies when it ends.",
+      min = 16, max = 40, step = 1, order = 4,
+      hidden = notForever, disabled = petBarOff,
+      get = function() return Nock.db.profile.petBuffIconSize or 22 end,
+      set = function(_, v) visualsSet(_, "petBuffIconSize", v) end,
+    }
+    procArgs.petBuffReset = {
+      type = "execute", name = "Reset position",
+      desc = "Puts the pet buffs bar back on top of the buff row, centred.",
+      order = 5,
+      hidden = notForever, disabled = petBarOff,
+      func = function()
+        Nock.db.profile.petBuffPosition = false
+        Nock:SendMessage("NOCK_POSITION_RESET")
+      end,
     }
     do
       -- The stores: reactBuffCustom (TBC's custom proc IDs) is the pin list

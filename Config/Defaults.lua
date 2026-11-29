@@ -1443,6 +1443,11 @@ if Nock.Flavor and Nock.Flavor.forever then
   -- The auto-switch (Forever/Tracking.lua AutoSwitch): off until asked for,
   -- it casts on the user's behalf.
   p.trackingAutoSwitch   = false
+  -- The pet buffs bar (UI/Frame_PetBuffs.lua): on, in place of the buff
+  -- row's pet line; position false = stacked on the buff row, centred.
+  p.petBuffBar           = true
+  p.petBuffIconSize      = 22
+  p.petBuffPosition      = false
   -- The Eyes of the Beast pulse timer (Forever/EotbPulse.lua): opt-in, and
   -- not part of the setup wizard. A HUD row stacked on the cast bar.
   p.eotbPulseEnabled     = false

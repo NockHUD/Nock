@@ -17,7 +17,7 @@ _G.AuraContainerSortDirection = { Normal = 0, Reverse = 1 }
 -- Fakes: a container that records its configuration, a button that records
 -- the regions it is handed.
 local function region()
-  local r = { points = {}, SetAllPoints = function() end, SetColorTexture = function() end, SetTexCoord = function() end }
+  local r = { points = {}, SetAllPoints = function() end, SetColorTexture = function() end, SetTexCoord = function() end, ClearAllPoints = function(self) self.points = {} end }
   function r:SetPoint(p) self.points[#self.points + 1] = p end
   function r:SetJustifyH(j) self.jh = j end
   function r:SetJustifyV(j) self.jv = j end
@@ -31,6 +31,7 @@ function Btn:SetSize(w, h) self.w, self.h = w, h end
 function Btn:SetIcon(t) self.iconSet = t end
 function Btn:SetDurationText(fs, options) self.durationText = fs; self.durationOptions = options end
 function Btn:IsShown() error("secret boolean") end
+function Btn:EnableMouse(on) self.mouse = on end
 
 local Cont = {}
 Cont.__index = Cont
@@ -81,6 +82,33 @@ ok(c.enabled == true and c.shown == true, "enabled and shown")
 local b = c.buttons[1]
 ok(b.iconSet ~= nil and b.durationText ~= nil, "a button is handed an icon texture and a countdown font string")
 ok(b.time ~= nil and b.label ~= nil and b.w == 26, "time/label font strings sized through SetReactSlotSize")
+ok(b.mouse == false, "the button takes no mouse: no tooltip over the HUD (user, 2026-11-29)")
+
+-- The black edge is one DEVICE pixel, whatever the container's scale (a 1-unit
+-- inset under the pet bar's 22/26 scale fell under a pixel and the top edge
+-- vanished, 2026-11-29). Re-measured on demand after a scale change.
+do
+  local function rec()
+    local r = { pts = {} }
+    function r:ClearAllPoints() self.pts = {} end
+    function r:SetPoint(p, rel, rp, x, y) self.pts[#self.pts + 1] = { p, rel, rp, x, y } end
+    return r
+  end
+  local bb = { _nockGround = rec(), _nockIcon = rec() }
+  Nock.UI.PixelEdge = function(frame) return frame == bb and 0.75 or 1 end
+  R.Inset(bb)
+  for _, r in ipairs({ bb._nockGround, bb._nockIcon }) do
+    ok(#r.pts == 2 and r.pts[1][1] == "TOPLEFT" and r.pts[1][4] == 0.75 and r.pts[1][5] == -0.75
+       and r.pts[2][1] == "BOTTOMRIGHT" and r.pts[2][4] == -0.75 and r.pts[2][5] == 0.75, "inset by one device pixel of the button")
+  end
+  Nock.UI.PixelEdge = nil
+  R.Inset(bb)
+  ok(bb._nockIcon.pts[1][4] == 1, "no pixel helper: one unit, as before")
+  R.Inset({})
+  ok(true, "a button without the regions is left alone")
+  local styled = c.buttons[2]
+  ok(styled._nockIcon ~= nil and styled._nockGround ~= nil, "Style keeps the icon and ground for later re-insets")
+end
 local before = #sized
 R.Style(b, 26)
 ok(#sized == before, "styling is idempotent")

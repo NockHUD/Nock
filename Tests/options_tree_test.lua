@@ -294,7 +294,7 @@ ok(raProcs.reactBuffIconSize and raProcs.reactBuffIconSize.type == "range"
    and raProcs.reactBuffIconSize.hidden() == true and raProcs.reactBuffRowsF.hidden() == true,
    "react tabProcs: the buff-row size and switch exist and are hidden on TBC")
 ok(raSize.reactBuffIconSize == nil and raSize.reactBuffRowsF == nil, "react tabSize: the buff-row rows moved out")
-for _, k in ipairs({ "procNowRefresh", "procNowNote", "procPinAdd", "procPinAddBtn", "procPinNote", "procHideAdd", "procHideAddBtn", "procHideNote" }) do
+for _, k in ipairs({ "procNowRefresh", "procNowNote", "procPinAdd", "procPinAddBtn", "procPinNote", "procHideAdd", "procHideAddBtn", "procHideNote", "petBuffBar", "petBuffIconSize", "petBuffReset" }) do
   ok(raProcs[k] and raProcs[k].hidden() == true, "react tabProcs: " .. k .. " hidden on TBC")
 end
 
