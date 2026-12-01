@@ -8,6 +8,9 @@
 --
 -- The mark icon also tints red while the target is out of Hunter's Mark range.
 --
+-- Each icon can be limited to combat and to the open world / dungeons /
+-- raids (ReactCorners.GateAllows); unlocked, both ignore those gates.
+--
 -- Otherwise inert: no glow, no pulse, no alert state. Nock's Aspect warning
 -- already nags about a missing Hawk, in combat only and at center screen, so
 -- duplicating it here would be noise. Both icons ship OFF and the wizard marks
@@ -123,6 +126,36 @@ function ReactCorners.RectAnchor(which, pair)
   if not pair then return "BOTTOM", 0 end
   if which == "aspect" then return "BOTTOMRIGHT", -RECT_GAP / 2 end
   return "BOTTOMLEFT", RECT_GAP / 2
+end
+
+-- Visibility gates (user request 2026-12-01): each icon can be limited to
+-- combat and to the kind of place you are in. `kind` is IsInInstance's word:
+-- "party" = a dungeon, "raid" = a raid instance, anything else (open world,
+-- battlegrounds, arenas) counts as the open world. An unset place switch
+-- reads as on; the combat switch only applies when it is explicitly on.
+local GATE_KEYS = {
+  aspect = { combat = "reactAspectIconCombatOnly", none = "reactAspectIconSolo",
+             party = "reactAspectIconParty", raid = "reactAspectIconRaid" },
+  mark   = { combat = "reactMarkIconCombatOnly",   none = "reactMarkIconSolo",
+             party = "reactMarkIconParty",   raid = "reactMarkIconRaid" },
+}
+ReactCorners.GATE_KEYS = GATE_KEYS
+
+function ReactCorners.GateAllows(p, which, inCombat, kind)
+  local k = GATE_KEYS[which]
+  if p[k.combat] == true and not inCombat then return false end
+  local placeKey = k[(kind == "party" or kind == "raid") and kind or "none"]
+  return p[placeKey] ~= false
+end
+
+-- IsInInstance's type, secret-guarded on Forever; "none" when unknown.
+function ReactCorners.InstanceKind()
+  if not _G.IsInInstance then return "none" end
+  local _, kind = IsInInstance()
+  local P = Nock.Flavor and Nock.Flavor.Plain
+  if P then kind = P(kind) end
+  if kind == "party" or kind == "raid" then return kind end
+  return "none"
 end
 
 function ReactCorners:OnInitialize()
@@ -362,8 +395,16 @@ function ReactCorners:Refresh(state)
   -- Forever, identity hidden: the client's container draws the mark (header).
   local hidden = (Nock.Flavor and Nock.Flavor.forever and state.target.markHidden == true) or false
   local mk    = (not hidden) and state.target.huntersMark or nil
+  -- Unlocked frames ignore the combat / place gates, so the icons can be
+  -- placed out of combat and anywhere.
+  local unlocked = not Nock.IsLockedFor("react.corners")
+  local inCombat = state.player and state.player.inCombat == true
+  local kind = unlocked and "none" or ReactCorners.InstanceKind()
   local showA = react and p.reactShowAspectIcon == true
-  local wantM = react and p.reactShowMarkIcon == true
+    and (unlocked or ReactCorners.GateAllows(p, "aspect", inCombat, kind))
+  local markOn = react and p.reactShowMarkIcon == true
+  local wantM = markOn
+    and (unlocked or ReactCorners.GateAllows(p, "mark", inCombat, kind))
   -- Redtuzk: the mark exists only while it is on the target (or while
   -- unlocked, so it can be placed with nothing targeted). Under the
   -- container our slot stays hidden; the pair keeps the mark's spot open.
@@ -426,6 +467,8 @@ function ReactCorners:Refresh(state)
 
   if Nock.Flavor and Nock.Flavor.forever then
     local mw, mh = self.mark:GetSize()
-    self:SyncMarkContainer(wantM, wantM and hidden, mw, mh)
+    -- Built as soon as the icon is switched on (out of combat), shown only
+    -- while the gates allow it.
+    self:SyncMarkContainer(markOn, wantM and hidden, mw, mh)
   end
 end

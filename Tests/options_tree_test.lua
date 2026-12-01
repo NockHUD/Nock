@@ -659,6 +659,7 @@ onlyKeys(raSize, { "sizeHeader", "reactWidth", "reactScale", "elementsHeader", "
   "weaveHelperEnabled", "reactShowWeaveStrip", "weaveStripRangeText", "weaveStripRangeTint", "weaveLegSeed", "weaveStartWindow", "reactWeaveH", "weaveLegsReset",
   "reactShowRangeBar", "reactRangeStyle", "reactRangeLabels", "reactShowManaBar", "reactManaText", "reactManaTick", "reactManaTickDirCombat", "reactManaTickDirOoc",
   "reactShowCastBar", "reactShowAutoShotCast", "reactCastLatency", "reactCastMirrorTimers", "hideBlizzardCastBar", "reactShowGrid", "reactShowPetRow", "reactPetRowW", "reactShowAspectIcon", "reactShowMarkIcon",
+  "reactAspectIconCombatOnly", "reactAspectIconSolo", "reactAspectIconParty", "reactAspectIconRaid", "reactMarkIconCombatOnly", "reactMarkIconSolo", "reactMarkIconParty", "reactMarkIconRaid",
   "reactCornerStyle", "reactCornerIconSize", "reactCornerIconX", "reactCornerIconY",
   "reactAutoH", "reactMeleeH", "reactRangeH", "reactManaH", "reactCastH", "reactPetRowH",
   "orderHeader", "order_reset", "castBarNonCombatCasts" }, "react tabSize",
