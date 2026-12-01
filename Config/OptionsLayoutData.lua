@@ -246,6 +246,7 @@ L.TABS = {
       { key = "manaCard", name = "Mana", icon = { spell = 34074 }, rows = { "reactManaText", "reactManaTick", "reactManaTickDirCombat", "reactManaTickDirOoc" } },
       { key = "castBarCard", name = "Cast bar", icon = { spell = C.STEADY_SHOT }, rows = { "reactShowAutoShotCast", "reactCastLatency", "reactCastMirrorTimers", "castBarNonCombatCasts", "hideBlizzardCastBar" } },
       { key = "cornersCard", name = "Corners", icon = { spell = 13165 }, desc = "Aspect and Hunter's Mark flanking the cluster.", rows = { "reactShowAspectIcon", "reactShowMarkIcon", "reactCornerStyle", "reactCornerIconSize", "reactCornerIconX", "reactCornerIconY" } },
+      { key = "cornerGatesCard", name = "Corner visibility", icon = { spell = 13165 }, desc = "When and where each corner icon shows. Unlocked frames show both anyway.", rows = { "reactAspectIconCombatOnly", "reactAspectIconSolo", "reactAspectIconParty", "reactAspectIconRaid", "reactMarkIconCombatOnly", "reactMarkIconSolo", "reactMarkIconParty", "reactMarkIconRaid" } },
       { key = "barHeightsCard", name = "Bar heights", icon = { glyph = "expand" }, desc = "Each bar's height in the cluster; dual wield splits the melee bar's in two.", rows = { "reactAutoH", "reactMeleeH", "reactRangeH", "reactManaH", "reactCastH", "reactPetRowH" } },
       { key = "orderCard", name = "Order", icon = { glyph = "stack" }, actions = { "order_reset" }, rows = { "order_*" } },
     },

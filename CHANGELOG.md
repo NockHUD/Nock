@@ -2,6 +2,12 @@
 
 A combat HUD for Hunters on TBC Classic Anniversary realms.
 
+## Unreleased
+
+### Both clients
+
+- **Corner icons: when and where they show**: the aspect and Hunter's Mark icons above the HUD each get their own switches in a new Corner visibility card under Nock HUD → Size & Elements: only in combat (on by default), and open world, dungeons and raids (all on by default). Battlegrounds and arenas count as open world. While frames are unlocked both icons show anyway, so they can still be placed. By request.
+
 ## 2.1.7
 
 ### WoW Forever

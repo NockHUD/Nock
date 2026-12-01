@@ -825,6 +825,16 @@ Nock.Defaults = {
     -- and says it louder; these exist for WA parity.
     reactShowAspectIcon  = false,
     reactShowMarkIcon    = false,
+    -- Where each corner icon shows (UI/Frame_ReactCorners.lua GateAllows):
+    -- only in combat, and in the open world / dungeons / raid instances.
+    reactAspectIconCombatOnly = true,
+    reactAspectIconSolo  = true,
+    reactAspectIconParty = true,
+    reactAspectIconRaid  = true,
+    reactMarkIconCombatOnly = true,
+    reactMarkIconSolo    = true,
+    reactMarkIconParty   = true,
+    reactMarkIconRaid    = true,
     reactCornerIconSize  = 42,          -- edge length px, both icons
     reactCornerIconX     = 30,          -- gap from the cluster's side edge (mirrored)
     reactCornerIconY     = 50,          -- gap from the cluster's top edge to the icon's bottom

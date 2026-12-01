@@ -6564,6 +6564,31 @@ local function buildOptionsTable()
       "Hunter's Mark corner icon",
       "Show Hunter's Mark and its remaining time above the cluster's top-right corner, greyed when your target isn't marked (the Redtuzk style below hides it instead). Off by default. A mark applied by another hunter counts.",
       28)
+    -- Where each corner icon shows (user request 2026-12-01): only in
+    -- combat, and per place -- open world, dungeons, raid instances.
+    -- UI/Frame_ReactCorners.lua GateAllows reads these; unlocked frames
+    -- ignore them so the icons can still be placed.
+    local function cornerGate(showKey, key, name, desc, order)
+      return {
+        type = "toggle", name = name, desc = desc, order = order,
+        disabled = function() return notReact() or Nock.db.profile[showKey] ~= true end,
+        get = function() return Nock.db.profile[key] ~= false end,
+        set = function(_, v) visualsSet(_, key, v and true or false) end,
+      }
+    end
+    for _, g in ipairs({
+      { show = "reactShowAspectIcon", prefix = "reactAspectIcon", label = "Aspect", what = "the aspect icon", base = 27 },
+      { show = "reactShowMarkIcon",   prefix = "reactMarkIcon",   label = "Hunter's Mark", what = "the Hunter's Mark icon", base = 28 },
+    }) do
+      sizeArgs[g.prefix .. "CombatOnly"] = cornerGate(g.show, g.prefix .. "CombatOnly", g.label .. ": only in combat",
+        "Show " .. g.what .. " only while you are in combat. While frames are unlocked it shows anyway, so it can be placed.", g.base + 0.01)
+      sizeArgs[g.prefix .. "Solo"] = cornerGate(g.show, g.prefix .. "Solo", g.label .. ": open world",
+        "Show " .. g.what .. " outside dungeons and raids (open world, battlegrounds and arenas).", g.base + 0.02)
+      sizeArgs[g.prefix .. "Party"] = cornerGate(g.show, g.prefix .. "Party", g.label .. ": dungeons",
+        "Show " .. g.what .. " inside a dungeon (5-player instance).", g.base + 0.03)
+      sizeArgs[g.prefix .. "Raid"] = cornerGate(g.show, g.prefix .. "Raid", g.label .. ": raids",
+        "Show " .. g.what .. " inside a raid instance.", g.base + 0.04)
+    end
     -- Corner geometry: beside the corner switches, so Simple mode reaches it.
     local function cornerGeo(key, name, desc, order, minV, maxV)
       return {
