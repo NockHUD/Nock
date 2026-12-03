@@ -1,15 +1,10 @@
-## 2.1.7
+## 2.1.8
 
 ### WoW Forever
 
-- **Binds / Grounded**: a new page under Utilities makes press/release key binds, the way the Grounded addon did. One key runs one macro when you press it and another when you let go, so a spell that is not ready never blocks the next one the way a single macro does (Raptor Strike on press, Mongoose Bite on release, say). Make as many as you like: the list shows each bind's key and the icons of the spells it casts, the macros save as you type, and a key that chat, the game menu, another bind or the weave key already uses is refused with the reason. By request.
-- **Breath, fatigue and Feign Death on the cast bar**: a new switch under Nock HUD → Size & Elements → Cast bar (off by default) shows these timers on Nock's cast bar while you are not casting, in the game's own colours, and hides the game's bars. A cast takes over and the timer comes back after it. By request.
-- **Trinkets on the cooldown grid**: Trinket 1 and Trinket 2 tiles show whatever you have equipped in each slot and its cooldown, in combat too. Swap a trinket and the tile follows. By request.
-- **Traps share their cooldown**: as in the game, every trap now starts the cooldown of all of them, so one trap tile on the grid is enough. By request.
-- **Cooldowns out of combat**: Feign Death's tile (and sometimes others) stayed empty out of combat and only showed once a fight started. Cooldowns are now read whenever the game updates them, and through the rank you actually cast.
-- **Hunter's Mark in dungeons and raids**: where the game hides which mob is which, the mark icon now shows the game's own mark on your target, with its real time left, after you switch away and back.
-- **No Trueshot Aura warning on a flight path.**
-
-### Both clients
-
-- The TBC and Forever addon files now carry the same version number again (2.1.6 shipped two of them as 2.1.5).
+- **Pet buffs bar**: your pet's short buffs (Mend Pet, Feed Pet, Frenzy and anything else lasting a minute or less) get a bar of their own above the buff row, with the game's own countdowns, in combat too. Permanent buffs such as Spirit Bond stay out. On by default; switch it off, change the icon size or move it under Nock HUD → Buff Row → Pet buffs.
+- **Frenzy tile**: a new Cooldown Grid tile for the Frenzy talent, greyed while the proc is down and lit with its countdown while it is up. Add it from the grid's catalog.
+- **Two-key weave key**: Utilities → Weave key has a second style with an In key and an Out key. In runs you forward and Raptors, letting go stops you. Out runs you out, kicks and turns the camera, and letting go faces you back and shoots. The four macros are yours to edit, with quick fills to start from, and Quickstart has a Two keys recipe. The camera turn now happens on the press that runs you out, so a Raptor on cooldown no longer costs you the turn, and there is no turn away from a dead target.
+- **Auto Shot fires through Aimed Shot and Multi-Shot**: as it does in the game, the swing bar no longer holds the shot while you cast either. The held shot is also smoother: spamming Auto Shot never slows the fill, and a press that brings the shot sooner glides the bar onto it. Much of this comes from AppelSwingsForever, with the author's permission.
+- **Hawk bars on the tile**: a Summon Hawk tile on the Cooldown Grid shows one bar per hawk, each draining over its 18 seconds, instead of the count. On by default. It only shows on a Summon Hawk tile, which you add from the grid's catalog; switch it off under Nock HUD → Cooldown Grid → Grid.
+- **Breath, fatigue and Feign Death timers** on the cast bar fill and drain smoothly instead of twitching, a refill when you surface fills up instead of jumping, and they read in whole seconds.
