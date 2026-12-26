@@ -17,6 +17,7 @@ Ladder.COLORS = {
   blue   = { 0.07, 0.50, 0.73, 1 },
   indigo = { 0.38, 0.40, 0.80, 1 },
   purple = { 0.74, 0.28, 0.75, 1 },
+  sniper = { 0.80, 0.30, 0.50, 1 },   -- only Sniper Shot reaches: between purple and red, no picker
   red    = { 0.86, 0.31, 0.26, 1 },
 }
 local C = Ladder.COLORS
@@ -36,12 +37,17 @@ Ladder.SETTLE = 0.15
 -- `members` and, lit, shows the live bracket's label and colour. Either way
 -- `fine[key]` maps every bracket Resolve can return to its own segment
 -- description, so the painter reads the label and colour from it.
-function Ladder.Layout(minRange, maxRange, compact)
-  local L = Ladder.Detailed(minRange, maxRange)
+--
+-- `sniper` (Sniper Shot talented, 2026-12-26): a SNIPER segment before OUT,
+-- lit where only Sniper Shot reaches. Named, not measured: a +10 yd proc
+-- moves its edges, so no yardage is printed.
+function Ladder.Layout(minRange, maxRange, compact, sniper)
+  local L = Ladder.Detailed(minRange, maxRange, sniper)
   if not compact then return L end
+  local farTop = L.hasSniper and "SNIPER" or (L.has4041 and L.hi or 40)
   local C2 = {
     L[1], L[2], L[3],
-    { key = "FAR", label = "20-" .. (L.has4041 and L.hi or 40), short = "20-" .. (L.has4041 and L.hi or 40),
+    { key = "FAR", label = "20-" .. farTop, short = "20-" .. farTop,
       weight = 1, color = C.teal, colorKey = "teal", members = {} },
     L[#L],
   }
@@ -57,12 +63,12 @@ function Ladder.Layout(minRange, maxRange, compact)
   C2[1], C2[2], C2[3] = ranged(L[1]), ranged(L[2]), ranged(L[3])
   local fine = {}
   for k, seg in pairs(L.fine) do fine[k] = ranged(seg) end
-  C2.fine, C2.has4041, C2.hi = fine, L.has4041, L.hi
+  C2.fine, C2.has4041, C2.hi, C2.hasSniper = fine, L.has4041, L.hi, L.hasSniper
   C2.id = L.id .. "c"
   return C2
 end
 
-function Ladder.Detailed(minRange, maxRange)
+function Ladder.Detailed(minRange, maxRange, sniper)
   local lo = (type(minRange) == "number" and minRange > 0) and math.floor(minRange + 0.5) or 8
   local hi = (type(maxRange) == "number" and maxRange > 0) and math.floor(maxRange + 0.5) or 35
   local far = (hi > 35 and hi < 40) and ("35-" .. hi) or "35-40"
@@ -79,9 +85,13 @@ function Ladder.Detailed(minRange, maxRange)
   if hi >= 41 then
     L[#L + 1] = { key = "40_41", label = "40-" .. hi, short = "40-" .. hi, weight = 1, color = C.purple, colorKey = "purple" }
   end
+  if sniper then
+    L[#L + 1] = { key = "SNIPER", label = "SNIPER SHOT", short = "S", wide = "SNIPER", weight = 1, color = C.sniper, colorKey = "sniper" }
+  end
   L[#L + 1] = { key = "OOR", label = "OUT OF RANGE", short = "OUT", weight = 1, color = C.red, colorKey = "red" }
-  L.id = lo .. "-" .. hi
+  L.id = lo .. "-" .. hi .. (sniper and "s" or "")
   L.has4041 = hi >= 41
+  L.hasSniper = sniper and true or false
   L.hi = hi
   L.fine = {}
   -- Nine or ten segments leave no room for "25-28" or "MELEE" inside a
@@ -124,6 +134,8 @@ function Ladder.Resolve(r, layout)
     if layout and layout.has4041 then return "40_41", true end
     return "35_40", true
   end
+  -- Past Auto Shot and every item: Sniper Shot's own range check (nil = out).
+  if r.sniper == true and layout and layout.hasSniper then return "SNIPER", false end
   return "OOR", false
 end
 

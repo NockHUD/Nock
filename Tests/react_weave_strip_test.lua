@@ -240,5 +240,16 @@ ok(#bgs == nBg + 3 and near(bgs[#bgs][1], 0) and near(bgs[#bgs][2], 0), "a plain
 WS.Paint(f, WS.Look(R("LONG", "OOR"), 0, out, fineC, "bg"), st)
 ok(#bgs == nBg + 4 and near(bgs[#bgs][1], 0), "no resolver: the bar's own backdrop")
 
+-- Sniper step (2026-12-26): too far for Auto Shot but Sniper reaches.
+do
+  local fineS = { OOR = { label = "OUT OF RANGE", colorKey = "red" }, SNIPER = { label = "SNIPER SHOT", colorKey = "sniper" } }
+  L = WS.Look(R("LONG", "SNIPER"), 0, out, fineS, true)
+  ok(L.label == "SNIPER SHOT" and L.labelColorKey == "sniper", "range text: the Sniper step reads SNIPER SHOT in its colour")
+  L = WS.Look(R("LONG", "OOR"), 0, out, fineS, true)
+  ok(L.label == "OUT OF RANGE" and L.labelColorKey == "red", "range text: past Sniper is out of range")
+  L = WS.Look(R("LONG", "SNIPER"), 0, out, fine)
+  ok(L.label == "OUT OF RANGE", "range text: a layout without SNIPER stays out of range")
+end
+
 print(("react_weave_strip: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

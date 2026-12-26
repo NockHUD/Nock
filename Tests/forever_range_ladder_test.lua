@@ -165,5 +165,33 @@ ok(L.SegColor(base[5], true, prof) == prof.reactColorLadderMid and L.SegColor(ba
 ok(L.Rest(true, true) == true and L.Rest(true, false) == false and L.Rest(false, true) == false, "Rest: shoot and 9606 in range")
 ok(L.Rest(true, nil) == nil and L.Rest(false, nil) == nil, "Rest with i9606 nil is nil")
 
+-- Sniper Shot (2026-12-26): a step where only Sniper reaches, named, no yards.
+do
+  local sd = L.Layout(8, 35, false, true)
+  local ks = {}
+  for i = 1, #sd do ks[i] = sd[i].key end
+  ok(table.concat(ks, ",") == "MELEE,DEAD,8_20,20_25,25_28,28_30,30_35,35_40,SNIPER,OOR", "sniper adds SNIPER before OOR, got " .. table.concat(ks, ","))
+  local seg = sd.fine.SNIPER
+  ok(seg and seg.label == "SNIPER SHOT" and seg.short == "S" and seg.wide == "SNIPER" and seg.colorKey == "sniper", "SNIPER labels and colour key")
+  ok(sd.id ~= L.Layout(8, 35, false).id, "layout id changes with the talent")
+  ok(L.Layout(8, 35, false, false).fine.SNIPER == nil and L.Layout(8, 35).fine.SNIPER == nil, "not talented: no SNIPER segment")
+  local sc = L.Layout(8, 35, true, true)
+  ok(sc[4].key == "FAR" and sc[4].members.SNIPER and sc[4].label == "20-SNIPER" and sc[5].key == "OOR", "compact: SNIPER joins the far block")
+  ok(sc.fine.SNIPER and sc.fine.SNIPER.short == "SNIPER", "compact: the live label is SNIPER")
+  ok(L.Layout(8, 35, true, false)[4].label == "20-40", "compact without the talent unchanged")
+  local far = { i8149 = false, i10645 = false, i13289 = false, cid4 = false, i7734 = false, i18904 = false, i4945 = false, shoot = false }
+  local function with(t) local r = {} for k, v in pairs(far) do r[k] = v end for k, v in pairs(t) do r[k] = v end return r end
+  local k, sh = L.Resolve(with({ sniper = true }), sd)
+  ok(k == "SNIPER" and sh == false, "only Sniper reaches: SNIPER")
+  ok(L.Resolve(with({ sniper = false }), sd) == "OOR", "Sniper does not reach: OOR")
+  ok(L.Resolve(with({ sniper = nil }), sd) == "OOR", "Sniper unanswered counts as out")
+  ok(L.Resolve(with({ sniper = true }), L.Layout(8, 35)) == "OOR", "layout without SNIPER never returns it")
+  ok(L.Resolve(with({ sniper = true, i4945 = true }), sd) == "35_40", "inside the item ladder the bracket wins")
+  ok(L.Resolve(with({ sniper = true, shoot = true }), sd) == "35_40", "Auto Shot reaching wins over Sniper")
+  local z = L.Zone("SNIPER", false)
+  ok(z == "LONG", "SNIPER zone is LONG (Auto Shot cannot fire)")
+  ok(L.Color("sniper") ~= nil and L.SegColor(seg, false) == L.Color("sniper"), "SNIPER has its own fixed colour")
+end
+
 print(("forever_range_ladder: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

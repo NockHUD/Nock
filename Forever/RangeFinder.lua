@@ -15,6 +15,7 @@ local RangeFinder = Nock:NewModule("RangeFinder", "AceEvent-3.0")
 RangeFinder.refreshInterval = 0.1
 
 local WING_CLIP = 2974
+local SNIPER_SHOT = 1310687   -- MM talent (Forever), ~51 yd: the ladder's SNIPER step
 -- item checks by reading-table field (Forever/RangeLadder.lua Resolve)
 local ITEMS = { i8149 = 8149, i9606 = 9606, i10645 = 10645, i13289 = 13289, i7734 = 7734, i18904 = 18904, i4945 = 4945 }
 local R = {}          -- one set of readings, reused every refresh
@@ -102,8 +103,9 @@ local function itemIn(id)
   return nil
 end
 
-local function readLadder(r)
+local function readLadder(r, sniper)
   for field, id in pairs(ITEMS) do r[field] = itemIn(id) end
+  r.sniper = sniper and spellInRange(SNIPER_SHOT) or nil
   local CID = _G.CheckInteractDistance
   r.cid4 = CID and plainBool(CID("target", 4)) or nil
   r.wingClip = spellInRange(WING_CLIP)
@@ -125,7 +127,15 @@ function RangeFinder:RebuildLayout()
   -- reactRangeStyle: "compact" (default, five segments) or "detailed"
   local prof = Nock.db and Nock.db.profile
   local compact = not (prof and prof.reactRangeStyle == "detailed")
-  local layout = Nock.RangeLadder.Layout(minR, maxR, compact)
+  -- Sniper Shot talented: the ladder gains its SNIPER step.
+  local SB = _G.C_SpellBook
+  local sniper = false
+  if SB and SB.IsSpellKnown then
+    local okk, known = pcall(SB.IsSpellKnown, SNIPER_SHOT)
+    sniper = okk and Nock.Flavor.Plain(known) == true
+  end
+  self._sniper = sniper
+  local layout = Nock.RangeLadder.Layout(minR, maxR, compact, sniper)
   if not self._layout or self._layout.id ~= layout.id then
     self._layout = layout
     self._layoutRev = (self._layoutRev or 0) + 1
@@ -180,7 +190,7 @@ function RangeFinder:Refresh(state)
   t.ladderLayout, t.ladderRev = self._layout, self._layoutRev
   local key, shoot = nil, false
   if live then
-    readLadder(R)
+    readLadder(R, self._sniper)
     key, shoot = Nock.RangeLadder.Resolve(R, self._layout)
   end
   self._settle = self._settle or {}

@@ -77,8 +77,14 @@ function WS.Look(state, now, out, fine, tint)
   if fine and not rest then
     local ck
     if zone == "LONG" then
-      out.label = WS.LABELS.OUT
-      ck = (fine.OOR and fine.OOR.colorKey) or "red"
+      -- Past Auto Shot, Sniper Shot may still reach (the ladder's SNIPER step).
+      local sn = t.ladderKey == "SNIPER" and fine.SNIPER
+      if sn and sn.label then
+        out.label, ck = sn.label, sn.colorKey
+      else
+        out.label = WS.LABELS.OUT
+        ck = (fine.OOR and fine.OOR.colorKey) or "red"
+      end
     elseif zone == "SWEET" and not (w and w.stage) then
       local seg = t.ladderKey and fine[t.ladderKey]
       if seg and seg.label then
