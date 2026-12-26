@@ -213,7 +213,7 @@ for _, p in ipairs({
   "hud.react.tabSize.reactManaTick", "hud.react.tabSize.reactManaTickDirCombat",
   "hud.react.tabSize.reactAutoH", "hud.react.tabSize.barHeightsCard", "hud.react.tabSkin.reactColorAutoFill", "hud.react.tabSkin.reactFont", "hud.react.tabSkin.reactBarTexture",
   "general.scale", "general.lockAll", "general.minimapIcon", "general.grpMedia", "general.grpVisibility", "general.editGridShow",
-  "profiles.stock", "profiles.sharing",
+  "profiles.grpProfile", "profiles.grpShare",
 }) do
   ok(nodeAt(opts, p) ~= nil, p .. " kept")
 end

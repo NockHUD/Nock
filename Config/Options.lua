@@ -9309,7 +9309,7 @@ local function buildOptionsTable()
   return options
 end
 
--- Profile sharing (Modules/ProfileShare.lua) on the AceDB profiles page:
+-- Profile sharing (Modules/ProfileShare.lua), a tab on the Profiles page:
 -- bundled starter profiles, an export with two switches, an import paste box
 -- and the way back to the profile the user was on. The walker's fallback
 -- draws each inline group as a card.
@@ -9330,10 +9330,10 @@ local function addProfileShareGroups(profilesNode)
     return ch.shareOpts
   end
   local starter = { type = "group", name = "Starter profiles", inline = true, order = 90, args = {} }
-  local bundled = Nock.BundledProfiles or {}
-  if #bundled == 0 then
-    starter.args.none = { type = "description", name = "No bundled profiles in this build.", order = 1 }
-  end
+  -- Only the profiles made for this client; none = no card.
+  local PS = Nock.ProfileShare
+  local bundled = PS and PS.BundledFor(Nock.BundledProfiles, Nock.Flavor and Nock.Flavor.forever) or {}
+  starter.hidden = #bundled == 0
   for i, b in ipairs(bundled) do
     starter.args["bundle_" .. b.key .. "_info"] = {
       type = "description", order = i * 2 - 1,
@@ -9394,20 +9394,143 @@ local function addProfileShareGroups(profilesNode)
   }
 end
 
+-- Profiles -> Profiles: Nock's own rows over the AceDB object. The stock
+-- AceDBOptions table is a wall of intro text, lists realm and class names as
+-- if they were profiles, and resets without asking. No flavor-specific row:
+-- both clients get the same page.
+local function profilesTab()
+  local function current() return Nock.db:GetCurrentProfile() end
+  local function names(skipCurrent)
+    local t, cur = {}, current()
+    for _, name in ipairs(Nock.db:GetProfiles()) do
+      if not (skipCurrent and name == cur) then t[name] = name end
+    end
+    return t
+  end
+  local function others() return names(true) end
+  local function noOthers() return next(others()) == nil end
+  return {
+    type = "group", name = "Profiles",
+    args = {
+      grpCurrent = {
+        type = "group", name = "Current profile", inline = true, order = 1,
+        desc = "A profile holds every setting and frame position. Characters can share one or each have their own.",
+        args = {
+          profileActive = {
+            type = "select", order = 1, name = "Active profile",
+            desc = "The profile this character uses.",
+            values = function() return names() end,
+            dialogControl = lsmWidget(nil, "plain"),  -- LSM Font leak guard
+            get = function() return current() end,
+            set = function(_, v) Nock.db:SetProfile(v) end,
+          },
+          profileNew = {
+            type = "input", order = 2, name = "New profile",
+            desc = "Type a name and press Enter. It starts on Nock's defaults and becomes the active profile.",
+            get = function() return "" end,
+            set = function(_, v)
+              v = (v or ""):match("^%s*(.-)%s*$")
+              if v ~= "" then Nock.db:SetProfile(v) end
+            end,
+          },
+        },
+      },
+      grpManage = {
+        type = "group", name = "Copy, delete, reset", inline = true, order = 2,
+        args = {
+          profileCopy = {
+            type = "select", order = 1, name = "Copy from",
+            desc = "Replaces the active profile's settings with another profile's.",
+            values = others, disabled = noOthers,
+            dialogControl = lsmWidget(nil, "plain"),
+            confirm = function() return ("Overwrite '%s' with the profile you picked?"):format(current()) end,
+            get = function() return nil end,
+            set = function(_, v) Nock.db:CopyProfile(v) end,
+          },
+          profileDelete = {
+            type = "select", order = 2, name = "Delete a profile",
+            desc = "Removes a profile for good. The active one is not listed.",
+            values = others, disabled = noOthers,
+            dialogControl = lsmWidget(nil, "plain"),
+            confirm = function() return "Delete the profile you picked? This cannot be undone." end,
+            get = function() return nil end,
+            set = function(_, v) Nock.db:DeleteProfile(v) end,
+          },
+          profileReset = {
+            type = "execute", order = 3, name = "Reset profile",
+            desc = "Puts every setting in the active profile back to Nock's defaults.",
+            confirm = function() return ("Reset '%s' to Nock's defaults? This cannot be undone."):format(current()) end,
+            func = function() Nock.db:ResetProfile() end,
+          },
+        },
+      },
+    },
+  }
+end
+
+-- Profiles -> Dual spec (Core/DualSpec.lua): one switch and a profile per
+-- talent group. Everything is read at call time; the tab hides itself on a
+-- character (or client) with a single spec.
+local function dualSpecTab()
+  local function DS() return Nock.DualSpec end
+  local function guid() local CI = Nock.CharIdentity; return CI and CI.adopted and CI.guid or nil end
+  local function active() return Nock.API.ActiveSpecGroup() end
+  local function isOn() local d, g = DS(), guid(); return (d and g and d.IsEnabled(Nock.db, g)) and true or false end
+  local function profileValues()
+    local t = {}
+    if Nock.db.GetProfiles then
+      for _, name in ipairs(Nock.db:GetProfiles()) do t[name] = name end
+    end
+    return t
+  end
+  local function picker(group, order)
+    return {
+      type = "select", order = order,
+      name = function()
+        local label = DS() and DS().LABELS[group] or ("Spec " .. group)
+        return (active() == group) and (label .. " (active)") or label
+      end,
+      desc = "The profile this spec uses.",
+      values = profileValues,
+      dialogControl = lsmWidget(nil, "plain"),  -- LSM Font leak guard
+      disabled = function() return not isOn() end,
+      get = function() local d, g = DS(), guid(); return d and g and d.SlotProfile(Nock.db, g, group) or nil end,
+      set = function(_, v) local d, g = DS(), guid(); if d and g then d.SetSlot(Nock.db, g, group, v, active()) end end,
+    }
+  end
+  return {
+    type = "group", name = "Dual spec",
+    hidden = function() return Nock.API.NumSpecGroups() < 2 end,
+    args = {
+      grpDualSpec = {
+        type = "group", name = "Spec profiles", inline = true, order = 1,
+        args = {
+          dualSpecEnabled = {
+            type = "toggle", order = 1, name = "Profile per spec",
+            desc = "Switches to the profile picked below whenever you change spec.",
+            disabled = function() return guid() == nil end,
+            get = function() return isOn() end,
+            set = function(_, v) local d, g = DS(), guid(); if d and g then d.SetEnabled(Nock.db, g, v) end end,
+          },
+          dualSpecPrimary = picker(1, 2),
+          dualSpecSecondary = picker(2, 3),
+        },
+      },
+    },
+  }
+end
+
 function Nock:RegisterOptions()
   local options = buildOptionsTable()
-  -- The stock AceDB rows are one tab; the sharing cards a sibling tab. They
-  -- must NOT live inside the AceDBOptions table: another addon loading a newer
-  -- AceDBOptions after us (Plater, minor 17) re-points every registered
-  -- profiles table's args at its own fresh table, wiping anything added there
-  -- (2026-09-12: the cards vanished before the window was ever opened).
-  local stock = LibStub("AceDBOptions-3.0"):GetOptionsTable(self.db)
-  stock.order = 1
-  local sharing = { type = "group", name = "Sharing", order = 2, args = {} }
+  local manage = profilesTab()
+  manage.order = 1
+  local dualSpec = dualSpecTab()
+  dualSpec.order = 2
+  local sharing = { type = "group", name = "Sharing", order = 3, args = {} }
   addProfileShareGroups(sharing)
   options.args.profiles = {
     type = "group", name = "Profiles", order = 99,   -- pinned to the very bottom
-    args = { stock = stock, sharing = sharing },
+    args = { manage = manage, dualSpec = dualSpec, sharing = sharing },
   }
   -- Simple/Advanced tags (Config/OptionsAdvanced.lua) go onto the built table;
   -- RebuildOptionsArgs re-applies them after refilling the dynamic blocks.

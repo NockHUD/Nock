@@ -55,6 +55,9 @@ F.DROP = {
   "hud.react.tabSkin.reactColorGcdDivider", "hud.react.tabSkin.reactGcdDividerWidth",
   "hud.react.tabSkin.reactTickSteadyWidth", "hud.react.tabSkin.reactColorTickSteady",
   "hud.react.tabSkin.reactTickMultiWidth", "hud.react.tabSkin.reactColorTickMulti",
+  -- Sharing: the Weave Bind macros are TBC's; Forever's weave key has its own
+  -- keys, which the switch never touched.
+  "profiles.sharing.grpShare.shareWithMacros",
   -- General: no cast bar, no setup check, no HUD-mode look, no profiler.
   "general.grpCastBar", "general.grpSetup", "general.grpLook",
   "general.perfPanel",
@@ -832,6 +835,54 @@ F.REORDER = {
   ["hud.react.tabBars.reactShowDelay"] = 37.505,
 }
 
+-- Profiles on Forever: one page, no tabs. The shared tree's three tabs
+-- (Profiles, Dual spec, Sharing) fold into cards: Profile, Dual spec, Share,
+-- plus the starter card, which stays hidden until a Forever bundle exists.
+-- The rows are the same nodes; only their grouping changes. Runs after DROP,
+-- so the weave-macro switch is already gone; a flat page is left alone.
+function F.FlattenProfiles(root)
+  local p = root.args.profiles
+  if type(p) ~= "table" or type(p.args) ~= "table" or not p.args.manage then return end
+  local manage = p.args.manage.args
+  local dual = p.args.dualSpec
+  local share = p.args.sharing and p.args.sharing.args or {}
+  local function rows(list)
+    local out = {}
+    for i, e in ipairs(list) do
+      local n = e[1].args and e[1].args[e[2]]
+      if n then n.order = i; out[e[2]] = n end
+    end
+    return out
+  end
+  local cur, house = manage.grpCurrent, manage.grpManage
+  local exp, imp = share.grpShare or { args = {} }, share.grpImport or { args = {} }
+  local back = imp.args.shareBack
+  if back then
+    back.name = function()
+      local n = Nock.db.char and Nock.db.char.lastOwnProfile
+      return n and ("Back to '" .. n .. "'") or "Back to my own profile"
+    end
+  end
+  local args = {
+    grpProfile = { type = "group", name = "Profile", inline = true, order = 2,
+      args = rows({ { cur, "profileActive" }, { cur, "profileNew" }, { house, "profileCopy" },
+                    { house, "profileDelete" }, { house, "profileReset" } }) },
+    grpShare = { type = "group", name = "Share", inline = true, order = 3,
+      args = rows({ { exp, "shareWithPositions" }, { exp, "shareExport" },
+                    { imp, "shareImportPaste" }, { imp, "shareBack" } }) },
+  }
+  local ds = dual and dual.args and dual.args.grpDualSpec
+  if ds then
+    ds.name, ds.order, ds.hidden = "Dual spec", 1, dual.hidden
+    args.grpDualSpec = ds
+  end
+  if share.grpStarter then
+    share.grpStarter.order = 4
+    args.grpStarter = share.grpStarter
+  end
+  p.args = args
+end
+
 function F.Apply(root)
   if type(root) ~= "table" or type(root.args) ~= "table" then return end
   local alerts = root.args.alerts
@@ -875,6 +926,7 @@ function F.Apply(root)
     end
   end
   for _, path in ipairs(F.DROP) do dropPath(root, path) end
+  F.FlattenProfiles(root)
   for path, order in pairs(F.REORDER) do
     local n = nodeAt(root, path)
     if n then n.order = order end

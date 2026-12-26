@@ -10,7 +10,8 @@ end
 local function boot(env)
   for _, k in ipairs({ "C_Spell", "C_UnitAuras", "C_AddOns", "C_Item", "GetSpellInfo", "GetSpellTexture",
     "GetSpellCooldown", "IsAddOnLoaded", "UnitAura", "GetTalentTabInfo", "issecretvalue",
-    "GetItemInfo", "GetItemIcon", "GetItemCount", "IsUsableSpell" }) do _G[k] = nil end
+    "GetItemInfo", "GetItemIcon", "GetItemCount", "IsUsableSpell",
+    "C_SpecializationInfo", "GetActiveTalentGroup", "GetNumSpecGroups", "GetNumTalentGroups" }) do _G[k] = nil end
   for k, v in pairs(env) do if k ~= "__forever" then _G[k] = v end end
   local Nock = { Flavor = { forever = env.__forever or false, Plain = function(v) return v end } }
   _G.LibStub = function() return { GetAddon = function() return Nock end } end
@@ -102,6 +103,19 @@ do
   ok(gu == false and gm == true, "SpellUsable falls back to IsUsableSpell")
   local Z2 = boot({})
   ok(Z2.SpellUsable(1) == nil and Z2.IsReactiveSpell(1495) == false, "no API: nil / not reactive")
+end
+
+-- Spec groups: C_SpecializationInfo first, the bare talent-group pair next, else "one spec, unknown".
+do
+  local S1 = boot({ C_SpecializationInfo = { GetActiveSpecGroup = function() return 2 end }, GetNumSpecGroups = function() return 2 end,
+    GetActiveTalentGroup = function() return 1 end, GetNumTalentGroups = function() return 1 end })
+  ok(S1.ActiveSpecGroup() == 2 and S1.NumSpecGroups() == 2, "spec group via C_SpecializationInfo / GetNumSpecGroups")
+  local S2 = boot({ GetActiveTalentGroup = function() return 2 end, GetNumTalentGroups = function() return 2 end })
+  ok(S2.ActiveSpecGroup() == 2 and S2.NumSpecGroups() == 2, "spec group via the bare talent-group pair")
+  local S3 = boot({})
+  ok(S3.ActiveSpecGroup() == nil and S3.NumSpecGroups() == 1, "no spec API: nil / one group")
+  local S4 = boot({ issecretvalue = function() return true end, GetActiveTalentGroup = function() return 2 end })
+  ok(S4.ActiveSpecGroup() == nil, "secret spec group reads nil")
 end
 
 print(("api_layer: %d passed, %d failed"):format(pass, fail))

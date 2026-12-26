@@ -19,6 +19,7 @@ Core\State.lua
 Core\AuraCache.lua
 Core\WeaveMacro.lua
 Core\CharIdentity.lua
+Core\DualSpec.lua
 Core\ProfileShare.lua
 Core\Minimap.lua
 Core\ConsumeData.lua

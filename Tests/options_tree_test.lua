@@ -615,11 +615,11 @@ onlyKeys(root.general.args,
   "general")
 onlyKeys(root.hud.args, { "intro", "hudMode", "classic", "react", "fluffy" }, "hud family")
 
--- Profile sharing cards live on the profiles page (AceDBOptions' own rows stay).
+-- Profile sharing cards live on the profiles page, next to Nock's own profile rows.
 do
-  ok(root.profiles and root.profiles.args.stock and root.profiles.args.stock.args, "profiles page: the stock AceDB rows are a tab of their own")
+  ok(root.profiles and root.profiles.args.manage and root.profiles.args.manage.args, "profiles page: the profile rows are a tab of their own")
   local pr = root.profiles and root.profiles.args.sharing and root.profiles.args.sharing.args
-  ok(pr and pr.grpStarter and pr.grpShare and pr.grpImport, "profiles page: starter / share / import groups on the Sharing tab (outside the AceDBOptions table)")
+  ok(pr and pr.grpStarter and pr.grpShare and pr.grpImport, "profiles page: starter / share / import groups on the Sharing tab ")
   ok(pr and pr.grpShare.args.shareWithPositions and pr.grpShare.args.shareWithMacros and pr.grpShare.args.shareExport, "share group rows")
   ok(pr and pr.grpImport.args.shareImportPaste and pr.grpImport.args.shareBack, "import group rows")
   ok(type(Nock.OptionRanges) == "table" and Nock.OptionRanges.aggroSize and Nock.OptionRanges.aggroSize[2] > Nock.OptionRanges.aggroSize[1], "OptionRanges built from the range nodes (keyed by option key; most equal the profile key)")

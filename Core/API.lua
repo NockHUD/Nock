@@ -238,6 +238,29 @@ end
 local gGetTalentTabInfo = _G.GetTalentTabInfo
 function API.TalentTabInfo() return gGetTalentTabInfo end
 
+-- Dual spec: the active talent group (1 = primary) and how many the character
+-- has. nil = can't read it now (no API, or a secret); a client without dual
+-- spec counts as one group.
+local CSI = _G.C_SpecializationInfo
+local cGetActiveSpecGroup = CSI and CSI.GetActiveSpecGroup
+local gGetActiveTalentGroup = _G.GetActiveTalentGroup
+local readActiveGroup = cGetActiveSpecGroup or gGetActiveTalentGroup
+local readNumGroups = _G.GetNumSpecGroups or _G.GetNumTalentGroups
+function API.ActiveSpecGroup()
+  if not readActiveGroup then return nil end
+  local g = readActiveGroup()
+  local isSecret = _G.issecretvalue
+  if isSecret and isSecret(g) then return nil end
+  if type(g) ~= "number" then return nil end
+  return g
+end
+function API.NumSpecGroups()
+  local n = readNumGroups and readNumGroups()
+  local isSecret = _G.issecretvalue
+  if (isSecret and isSecret(n)) or type(n) ~= "number" then return 1 end
+  return n
+end
+
 function API.Missing()
   local out = {}
   for i = 1, #missing do out[i] = missing[i] end

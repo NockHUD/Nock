@@ -63,15 +63,51 @@ function Nock:OnEnable()
   self:RegisterEvent("CHARACTER_POINTS_CHANGED", "UpdateSpec")
   self:RegisterEvent("PLAYER_TALENT_UPDATE", "UpdateSpec")
   self:RegisterEvent("SPELLS_CHANGED", "UpdateSpec")
+  -- Dual spec (Core/DualSpec.lua). AceEvent hard-errors on an event the
+  -- client doesn't know, hence the pcall.
+  pcall(self.RegisterEvent, self, "ACTIVE_TALENT_GROUP_CHANGED", "OnSpecGroupChanged")
+  self.db.RegisterCallback(self.DualSpec, "OnProfileChanged", function(_, db, name)
+    local guid = CI.guid
+    if not guid then return end
+    -- While our own Apply switches, the group it switched for; the client may
+    -- still report the old one inside the event.
+    self.DualSpec.NoteProfileChanged(db, guid, self._dualSpecApplying or self.API.ActiveSpecGroup(), name)
+  end)
   self:OnCombatChanged()
   self:UpdateSpec()
   self:ProbeGcd()
+end
+
+function Nock:OnSpecGroupChanged(_, curr)
+  self:UpdateSpec()
+  self:ApplyDualSpec(type(curr) == "number" and curr or nil)
+end
+
+-- Switch to the active spec's profile (Core/DualSpec.lua). A respec can't
+-- happen in combat; if a call still lands there it waits for combat to end.
+function Nock:ApplyDualSpec(group)
+  local CI, DS = self.CharIdentity, self.DualSpec
+  if not (CI and CI.adopted and CI.guid and DS) then return end
+  if InCombatLockdown() then
+    self._dualSpecPending = true
+    return
+  end
+  local active = group or self.API.ActiveSpecGroup()
+  self._dualSpecApplying = active
+  local ok, name = pcall(DS.Apply, self.db, CI.guid, active)
+  self._dualSpecApplying = nil
+  if not ok then
+    self:Print(("Dual spec: %s"):format(tostring(name)))
+  elseif name then
+    self:Print(('%s: switched to profile "%s".'):format(DS.LABELS[active] or "Spec", name))
+  end
 end
 
 function Nock:OnEnteringWorld()
   self:OnCombatChanged()
   -- The talent tabs are not always populated at OnEnable; re-read here.
   self:UpdateSpec()
+  self:ApplyDualSpec()   -- logged out in the other spec
 end
 
 -- state.player.spec, re-read on every talent event. Rotations/Profiles.lua
@@ -244,6 +280,10 @@ function Nock:OnCombatChanged()
   if self.state.player.inCombat ~= inCombat then
     self.state.player.inCombat = inCombat
     self:SendMessage("NOCK_COMBAT_CHANGED", inCombat)
+  end
+  if not inCombat and self._dualSpecPending then
+    self._dualSpecPending = nil
+    self:ApplyDualSpec()
   end
 end
 

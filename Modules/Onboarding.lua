@@ -316,12 +316,7 @@ end
 -- Bundled profiles the start page may offer on this client: an untagged
 -- bundle is a TBC export (Yaxal), so Forever sees only `flavor = "forever"`.
 function Onboarding.StartProfiles(list, forever)
-  local want = forever and "forever" or "tbc"
-  local out = {}
-  for _, b in ipairs(list or {}) do
-    if (b.flavor or "tbc") == want then out[#out + 1] = b end
-  end
-  return out
+  return Nock.ProfileShare.BundledFor(list, forever)
 end
 
 local function startProfiles()

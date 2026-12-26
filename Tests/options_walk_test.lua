@@ -148,7 +148,10 @@ if castTex then
   local keys = W.Values(castTex)
   ok(keys[1] == "Inherit (global)", "sentinel row is pinned first")
 end
-local profiles = nav.groups[6].pages[2]
+-- Nock's own Profiles page has no handler; AceDBOptions' table is the stock
+-- example of handler strings, so the harness stub stands in for one.
+local stock = LibStub("AceDBOptions-3.0"):GetOptionsTable()
+local profiles = { path = { "profiles" }, node = { type = "group", name = "Profiles", args = { stock = stock } } }
 local ppage = W.Page(profiles.node, profiles.path, "Nock")
 local prow, crow
 for _, c in ipairs(W.Cards(ppage.tabs[1], "Nock")) do for _, ln in ipairs(c.lines) do for _, r in ipairs(ln.rows) do

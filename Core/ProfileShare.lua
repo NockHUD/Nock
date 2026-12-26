@@ -10,6 +10,17 @@ Nock.ProfileShare = PS
 
 PS.HEADER = "NOCK1:"
 
+-- The bundled profiles made for this client. An untagged bundle is a TBC
+-- export, so Forever only gets `flavor = "forever"`.
+function PS.BundledFor(list, forever)
+  local want = forever and "forever" or "tbc"
+  local out = {}
+  for _, b in ipairs(list or {}) do
+    if (b.flavor or "tbc") == want then out[#out + 1] = b end
+  end
+  return out
+end
+
 local function deflate()    return LibStub("LibDeflate", true) end
 local function serializer() return LibStub("AceSerializer-3.0", true) end
 

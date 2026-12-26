@@ -134,6 +134,7 @@ end
 function CI.Adopt(db, ident)
   if CI.adopted or not ident then return nil end
   CI.adopted = true
+  CI.guid = ident.guid   -- Core/DualSpec.lua keys its book by it
 
   local sv, guid = db.sv, ident.guid
   if type(sv.profileByGuid) ~= "table" then sv.profileByGuid = {} end

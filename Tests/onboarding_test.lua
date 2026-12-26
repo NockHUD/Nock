@@ -106,6 +106,7 @@ _G.GetTime = function() return 0 end
 -- The macro pages edit stored text through the shared helpers, so the real
 -- Core/WeaveMacro.lua is loaded rather than stubbed.
 dofile("Core/WeaveMacro.lua")
+dofile("Core/ProfileShare.lua")
 dofile("Modules/Onboarding.lua")
 dofile("Modules/OnboardingPagesTBC.lua")
 

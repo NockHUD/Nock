@@ -57,8 +57,12 @@ function M:ImportString(text, saveAs)
   return name
 end
 
+local function bundledHere()
+  return PS.BundledFor(Nock.BundledProfiles, Nock.Flavor and Nock.Flavor.forever)
+end
+
 function M:Bundled(key)
-  for _, b in ipairs(Nock.BundledProfiles or {}) do
+  for _, b in ipairs(bundledHere()) do
     if b.key == key then return b end
   end
   return nil
@@ -91,7 +95,7 @@ function M:Command(arg)
     if not name then self:Print("Apply failed: " .. tostring(why)) end
   else
     local names = {}
-    for _, b in ipairs(Nock.BundledProfiles or {}) do names[#names + 1] = b.key .. " (" .. b.name .. " by " .. b.author .. ")" end
+    for _, b in ipairs(bundledHere()) do names[#names + 1] = b.key .. " (" .. b.name .. " by " .. b.author .. ")" end
     self:Print("Bundled profiles: " .. (#names > 0 and table.concat(names, ", ") or "none")
       .. ". /nock share export | import <string> | apply <key>")
   end

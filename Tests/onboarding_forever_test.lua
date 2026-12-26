@@ -47,6 +47,7 @@ _G.C_AddOns = { GetAddOnMetadata = function() return "2.0.1" end }
 _G.C_Spell = { GetSpellTexture = function() return nil end }
 _G.InCombatLockdown = function() return false end
 
+dofile("Core/ProfileShare.lua")
 dofile("Modules/Onboarding.lua")
 dofile("Forever/OnboardingPages.lua")
 local O = Nock.Onboarding
