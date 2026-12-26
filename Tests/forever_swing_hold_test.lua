@@ -297,12 +297,15 @@ do
   local ST = module
   ok(ST.CastLetsShotThrough(19434) and ST.CastLetsShotThrough(2643), "Aimed Shot and Multi-Shot let the shot through")
   ok(not ST.CastLetsShotThrough(982) and not ST.CastLetsShotThrough(nil), "Revive Pet (or nothing) does not")
+  ok(ST.CastLetsShotThrough(1310687), "Sniper Shot lets the shot through")
   now = 200
   c.moving, c.airborne, r.targetInRange = false, false, nil
   fire("START_AUTOREPEAT_SPELL")
   r.repeating = true
   st.player.casting = { spellId = 19434, name = "Aimed Shot" }
   ok(ST:HoldReady() == true, "casting Aimed Shot: the wind-up still runs")
+  st.player.casting = { spellId = 1310687, name = "Sniper Shot" }
+  ok(ST:HoldReady() == true, "casting Sniper Shot (3.5 s): the wind-up still runs")
   st.player.casting = { spellId = 982, name = "Revive Pet" }
   ok(ST:HoldReady() == false, "casting anything else: the shot holds")
   st.player.casting = nil

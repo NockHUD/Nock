@@ -131,7 +131,7 @@ local AUTO_RETRY  = 0.5    -- the server retries a held shot this often
 -- cast can turn Auto Shot off and on for a moment while the server keeps
 -- shooting (Appel's OffByCast): a switch-off within CAST_NEAR of one is held
 -- back for AUTO_FLICKER and dropped if Auto Shot comes back on.
-local THROUGH_CASTS = { "AIMED_SHOT", "MULTI_SHOT" }
+local THROUGH_CASTS = { "AIMED_SHOT", "MULTI_SHOT", "SNIPER_SHOT" }
 local CAST_NEAR, AUTO_FLICKER = 0.1, 0.5
 -- Holding a move key while such a cast roots you makes the client send move
 -- start and stop in turn every frame (Appel's START_SETTLE). Each start froze

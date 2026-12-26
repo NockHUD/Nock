@@ -23,6 +23,9 @@ local Spells = {
   -- Aimed Shot rank 1 (2 s cast): its name finds every rank. Auto Shot keeps
   -- winding up and firing through it (Forever/SwingTimer.CastLetsShotThrough).
   AIMED_SHOT = 19434,
+  -- Sniper Shot (MM talent, 3.5 s cast, ~51 yd): Auto Shot fires through it
+  -- too (user 2026-12-26: the bar froze at the wind-up mark during the cast).
+  SNIPER_SHOT = 1310687,
   -- Rapid Fire: +40 % ranged speed for 15 s; a wind-up not begun when it is
   -- cast (or when it ends) changes speed (Forever/SwingTimer).
   RAPID_FIRE = 3045,
