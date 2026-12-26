@@ -94,6 +94,7 @@ Forever\Traits.lua
 Forever\Pet.lua
 Forever\Warnings.lua
 Forever\RangeCues.lua
+Forever\MeleeSounds.lua
 Forever\AspectRing.lua
 Forever\Tracking.lua
 Forever\TrackingWheel.lua

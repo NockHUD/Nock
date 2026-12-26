@@ -1432,6 +1432,10 @@ if Nock.Flavor and Nock.Flavor.forever then
   p.weaveStrikeSound     = "Nock Pop"  -- the bundled pop; the switch above is what stays off
   p.weaveReleaseEnabled  = false
   p.weaveReleaseSound    = "None"
+  -- Melee hit cue (Forever/MeleeSounds.lua; Windfury reuses weaveWfProc*).
+  p.weaveMeleeHitEnabled = false
+  p.weaveMeleeHitSound   = "Nock Click"
+  p.weaveMeleeHitWhen    = "hit"     -- "hit" (confirmed by the target's report) or "swing"
   -- The wrong-tracking warning (Forever/Tracking.lua): on, everywhere; it
   -- only fires with points in Improved Tracking anyway. The tracking wheel
   -- (Forever/TrackingWheel.lua) has no key until the user picks one.

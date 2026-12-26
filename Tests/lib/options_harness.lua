@@ -37,7 +37,7 @@ return function(opts)
     Constants = setmetatable({}, { __index = function(t, k) local v = {}; rawset(t, k, v); return v end }),
     UI = {},
     -- Core/Flavor.lua needs GetBuildInfo; the harness pins the TBC answer.
-    Flavor = { forever = false, toc = 20506, Plain = function(v) return v end,
+    Flavor = { forever = opts.forever == true, toc = 20506, Plain = function(v) return v end,
                PlainNumber = function(v, d) return type(v) == "number" and v or d end,
                HudLabel = function() return "React Cluster" end },
   }

@@ -8983,12 +8983,30 @@ local function buildOptionsTable()
         -- stage message, Forever/RangeCues.lua OnWeaveStage). The TBC Weaving
         -- tab is dropped on Forever (no combat-log feed), so this one takes
         -- its slot.
-        sounds.args.weaving = tab("Weaving", 3, "A clip when the melee bar says STRIKE (let go: strike) and one when it says RELEASE (let go: shoot). Under the range cues' master switch, on their channel.")
+        sounds.args.weaving = tab("Weaving", 3, "A clip when the melee bar says STRIKE (let go: strike) and one when it says RELEASE (let go: shoot); a clip when your melee swing lands and one for a Windfury proc. Under the range cues' master switch, on their channel.")
         local wv = sounds.args.weaving.args
         cue("weaveStrike",  "Strike cue",  10, "Play a clip when the melee bar says STRIKE.", wv)
         cue("weaveRelease", "Release cue", 20, "Play a clip when the melee bar says RELEASE.", wv)
         wv.weaveStrikeEnabled.disabled = function() return Nock.db.profile.soundCuesEnabled == false end
         wv.weaveReleaseEnabled.disabled = function() return Nock.db.profile.soundCuesEnabled == false end
+        -- Melee hit and Windfury proc (Forever/MeleeSounds.lua): the TBC
+        -- Weaving tab's two cues, fed without a combat log. Windfury keeps
+        -- TBC's keys; the hit has a "When" (a confirmed hit, or every swing).
+        cue("weaveMeleeHit", "Melee hit", 30, "Play a clip when your own melee swing lands. A miss, dodge or parry stays silent.", wv)
+        wv.weaveMeleeHitWhen = {
+          type = "select", name = "Melee hit: when", order = 33,
+          desc = "On a hit: waits for the game's hit report on your target (misses stay silent; may trail the swing a little). On every swing: plays the moment you swing, misses included.",
+          values = { hit = "On a hit", swing = "On every swing" }, sorting = { "hit", "swing" },
+          dialogControl = lsmWidget(nil, "plain"),  -- LSM Font leak guard
+          disabled = function() return Nock.db.profile.soundCuesEnabled == false or not Nock.db.profile.weaveMeleeHitEnabled end,
+          get = function() return Nock.db.profile.weaveMeleeHitWhen or "hit" end,
+          set = function(_, v) Nock.db.profile.weaveMeleeHitWhen = v end,
+        }
+        cue("weaveWfProc", "Windfury proc", 40, "Play a clip when Windfury Totem grants you an extra attack.", wv)
+        for _, k in ipairs({ "weaveMeleeHit", "weaveWfProc" }) do
+          wv[k .. "Enabled"].disabled = function() return Nock.db.profile.soundCuesEnabled == false end
+          wv[k .. "Sound"].disabled = function() return Nock.db.profile.soundCuesEnabled == false or not Nock.db.profile[k .. "Enabled"] end
+        end
       end
     end
     local hs = options.args.helpers and options.args.helpers.args.tabSettings
