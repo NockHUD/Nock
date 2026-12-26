@@ -129,6 +129,12 @@ Tracking.Reads = {
     if _G.UnitOnTaxi and P(UnitOnTaxi("player")) == true then return true end
     return false
   end,
+  -- What Forever/TrackDetect.lua (copied from AppelSwingsForever) found the
+  -- target wants when its type is hidden: a Track spell id or nil.
+  detected = function()
+    local TD = Nock.TrackDetect
+    return TD and TD.Wanted and TD.Wanted() or nil
+  end,
   -- The minimap menu's own call: not protected, so plain Lua may switch the
   -- tracking (the client casts the Track spell). `index` is the list row.
   setTracking = function(index)
@@ -158,6 +164,21 @@ function Tracking:OnEnable()
   self:RegisterEvent("PLAYER_TARGET_CHANGED")
   self:RegisterEvent("PLAYER_REGEN_ENABLED")
   self:PLAYER_ENTERING_WORLD()
+  if Nock.TrackDetect then
+    Nock.TrackDetect.onAnswer = function(id) self:OnDetected(id) end
+  end
+end
+
+-- The detector answered (it may repeat itself). The first answer for a
+-- target arms ONE auto-switch: a hidden type's answer often comes after the
+-- target change's own arming was spent.
+function Tracking:OnDetected(id)
+  if id == nil then return end
+  local TD = Nock.TrackDetect
+  local key = (TD and TD.TargetGen and TD.TargetGen()) or Nock.state.tracking.targetSince
+  if key == self._detKey then return end
+  self._detKey = key
+  self._autoArmed, self._autoSince = true, GetTime()
 end
 
 -- Plain even where the target itself is secret: the track-mark flare holds
@@ -177,8 +198,8 @@ end
 -- The auto-switch (profile.trackingAutoSwitch): one switch per arming, so a
 -- tracking picked by hand afterwards stays until the next target. Combat and
 -- a busy moment keep it armed; everything else spends it, switch or not.
--- Inside an instance the target's type is a secret: `wrong` is never true
--- there and nothing is sent.
+-- Inside an instance the target's type is a secret: the detector's answer
+-- (Forever/TrackDetect.lua) stands in, when it has one.
 function Tracking:AutoSwitch(state, now)
   local p = Nock.db and Nock.db.profile
   if not (p and p.trackingAutoSwitch == true) then self._autoArmed = nil; return end
@@ -199,6 +220,40 @@ function Tracking:AutoSwitch(state, now)
       return
     end
   end
+end
+
+-- The press without the detector: switch now to what a live hostile target
+-- wants, in combat too (a cast; it costs a global cooldown).
+function Tracking:PressSwitch()
+  local state = Nock.state
+  local st, t = state.tracking, state.target
+  if not (t and t.exists == true and t.alive == true and t.friendly == false) then return end
+  local id = st.wrong == true and st.targetTrackId or nil
+  if not id then return end
+  local list = self.Reads.trackingList()
+  if type(list) ~= "table" then return end
+  for _, e in ipairs(list) do
+    if e.spellID == id and e.index then self.Reads.setTracking(e.index) return end
+  end
+end
+
+-- /nock trackdiag: what each check answered for the target, and the last notes.
+function Tracking:Diag()
+  local TD = Nock.TrackDetect
+  local lines = { "Nock tracking diag", "state: targetTrackId=" .. tostring(Nock.state.tracking.targetTrackId)
+    .. " active=" .. tostring(Nock.state.tracking.activeId) .. " wrong=" .. tostring(Nock.state.tracking.wrong)
+    .. " rank=" .. tostring(Nock.state.tracking.rank) }
+  if TD and TD.Diag then
+    local ok, out = pcall(TD.Diag)
+    if ok and type(out) == "table" then for _, l in ipairs(out) do lines[#lines + 1] = tostring(l) end
+    else lines[#lines + 1] = "detector diag error: " .. tostring(out) end
+  else
+    lines[#lines + 1] = "detector not loaded"
+  end
+  local env = Nock.AppelEnv
+  lines[#lines + 1] = "notes:"
+  for _, n in ipairs(env and env.notes or {}) do lines[#lines + 1] = "  " .. n end
+  return table.concat(lines, "\n")
 end
 
 function Tracking:PLAYER_ENTERING_WORLD()
@@ -248,8 +303,11 @@ function Tracking:Refresh(state)
   if typeName ~= st.targetTypeName then
     st.targetTypeName = typeName
     if typeName and self._typeNames == nil then self._typeNames = self.Reads.creatureTypeNames() or false end
-    st.targetTrackId = Nock.TrackingForCreatureType(typeName, self._typeNames or nil)
+    self._plainTrackId = Nock.TrackingForCreatureType(typeName, self._typeNames or nil)
   end
+  -- A readable type wins; hidden, the detector's answer stands in.
+  local detected = typeName == nil and self.Reads.detected and self.Reads.detected() or nil
+  st.targetTrackId = self._plainTrackId or detected
   st.wrong = st.targetTrackId ~= nil and st.known[st.targetTrackId] == true and st.activeId ~= st.targetTrackId
   if self._autoArmed then self:AutoSwitch(state, now) end
 end

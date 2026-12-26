@@ -241,9 +241,28 @@ function F.TrackingWheelPage()
     autoHeader = { type = "header", name = "Automatic", desc = "Let Nock switch the tracking for you.", order = 30 },
     trackingAutoSwitch = {
       type = "toggle", name = "Switch tracking to my target", order = 31, width = "full",
-      desc = "When you target something hostile out of combat, switch to the Track spell its creature type wants.\n\n• Needs points in Improved Tracking, and the Track spell learned\n• One switch per target: a tracking you pick by hand afterwards stays\n• Never in combat (each switch is a cast); a target picked mid-fight gets its tracking when combat ends\n• Not while casting, stealthed or Shadowmelded\n• Not in dungeons and raids: the game hides creature types from addons there, so the Wrong tracking warning shows what to pick and the wheel does the rest",
+      desc = "When you target something hostile out of combat, switch to the Track spell its creature type wants.\n\n• Needs points in Improved Tracking, and the Track spell learned\n• One switch per target: a tracking you pick by hand afterwards stays\n• Never in combat (each switch is a cast); a target picked mid-fight gets its tracking when combat ends\n• Not while casting, stealthed or Shadowmelded\n• In dungeons and raids too: the game hides creature types there, so Nock works them out (see Detect hidden types below); the switch waits for the answer",
       get = function() return ringProfile().trackingAutoSwitch == true end,
       set = function(_, v) ringProfile().trackingAutoSwitch = v and true or false end,
+    },
+    detectHeader = { type = "header", name = "Hidden types", desc = "How Nock works out a target's type where the game hides it (dungeons and raids).", order = 40 },
+    trackingDetectHidden = {
+      type = "toggle", name = "Detect hidden types", order = 41, width = "full",
+      desc = "In dungeons and raids, work out the creature type the game hides, silently: a Beast-only spell's range, items that only work on one type, and the mob's model. The Wrong tracking warning, the automatic switch and the Switch tracking key all use it.\n\nDetection from AppelSwingsForever, with Appel's permission.",
+      get = function() return ringProfile().trackingDetectHidden ~= false end,
+      set = function(_, v) ringProfile().trackingDetectHidden = v and true or false end,
+    },
+    trackingAskChat = {
+      type = "toggle", name = "Ask by chat", order = 42, width = "full",
+      desc = "When the silent checks can't tell (mostly Demons and Giants), ask the game for the mob's name: a whisper to yourself that only you see (Nock hides it from your chat), or a /point emote, which players near you do see.\n\n• Only with the automatic switch on, or when you press the Switch tracking key\n• Never during a boss encounter (the game blocks it)\n• At most 5 whispers in 10 seconds",
+      disabled = function() return ringProfile().trackingDetectHidden == false end,
+      get = function() return ringProfile().trackingAskChat ~= false end,
+      set = function(_, v) ringProfile().trackingAskChat = v and true or false end,
+    },
+    pressHeader = { type = "header", name = "Switch on a key", desc = "Switch to what your target wants when you choose.", order = 50 },
+    pressInfo = {
+      type = "description", order = 51, fontSize = "medium",
+      name = "Bind \"Switch tracking to target\" in the game's Key Bindings window under Nock, or use /nock track in a macro. It works in combat too (a switch costs a global cooldown) and waits for a cast to finish. /nock trackdiag shows what each check answered.",
     },
   }
   return { type = "group", name = "Tracking wheel", order = 13, args = args }

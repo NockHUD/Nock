@@ -28,3 +28,14 @@ _G["BINDING_NAME_CLICK NockTrackingWheelButton:LeftButton"] = forever and "Track
 _G["BINDING_NAME_CLICK NockWeaveKey:LeftButton"] = forever and "Weave key (hold)" or "Weave key (WoW Forever)"
 -- The two-key style's out key (the entry above is its in key).
 _G["BINDING_NAME_CLICK NockWeaveKey:out"] = forever and "Weave key: out (hold)" or "Weave key: out (WoW Forever)"
+
+-- Switch tracking to the target (Forever/TrackDetect.lua's press: waits out a
+-- cast, asks when the type is hidden; else Forever/Tracking.lua's plain switch).
+_G["BINDING_NAME_NOCK_TRACK_TARGET"] = forever and "Switch tracking to target" or "Switch tracking to target (WoW Forever)"
+function Nock:TrackBinding()
+  local p = self.db and self.db.profile
+  local TD = self.TrackDetect
+  if TD and TD.Apply and not (p and p.trackingDetectHidden == false) then TD.Apply() return end
+  local T = self.GetModule and self:GetModule("Tracking", true)
+  if T and T.PressSwitch then T:PressSwitch() end
+end

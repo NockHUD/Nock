@@ -387,5 +387,60 @@ do
   _G.IsInInstance = nil
 end
 
+-- Hidden types (Forever/TrackDetect.lua): with the creature type unreadable
+-- (inside an instance) the detector's answer stands in, feeds `wrong` and
+-- the warning, and an answer that arrives late arms ONE auto-switch for
+-- that target. A readable type still wins.
+do
+  local calls, detected = {}, nil
+  learned = { ["Track Beasts"] = 1, ["Track Humanoids"] = 1, ["Track Undead"] = 1 }
+  M:SPELLS_CHANGED()
+  list = { { name = "Track Beasts", active = true, spellID = 1494, index = 1 },
+           { name = "Track Humanoids", active = false, spellID = 19883, index = 3 },
+           { name = "Track Undead", active = false, spellID = 19884, index = 4 } }
+  M:MINIMAP_UPDATE_TRACKING()
+  rank = 3; M._rankAt = -100
+  M.Reads.inCombat = function() return false end
+  M.Reads.busy = function() return false end
+  M.Reads.setTracking = function(index) calls[#calls + 1] = index; return true end
+  M.Reads.detected = function() return detected end
+  Nock.state.target.exists, Nock.state.target.alive, Nock.state.target.friendly = true, true, false
+
+  creature, detected = nil, 19883
+  now = 300; M:PLAYER_TARGET_CHANGED(); M:Refresh(Nock.state)
+  ok(st.targetTrackId == 19883 and st.wrong == true, "hidden type: the detected answer is what the target wants")
+  creature = "Undead"
+  now = 301; M:Refresh(Nock.state)
+  ok(st.targetTrackId == 19884, "a readable type wins over the detector")
+  creature = nil
+
+  -- a late answer arms one switch (auto on)
+  Nock.db.profile.trackingAutoSwitch = true
+  detected = nil
+  now = 310; M:PLAYER_TARGET_CHANGED(); now = 310.4; M:Refresh(Nock.state)
+  ok(#calls == 0 and st.targetTrackId == nil, "nothing known yet: the arming is spent, nothing sent")
+  now = 312; detected = 19883; M:OnDetected(19883); M:Refresh(Nock.state)
+  ok(#calls == 0, "late answer: the settle runs first")
+  now = 312.4; M:Refresh(Nock.state)
+  ok(#calls == 1 and calls[1] == 3, "late answer: one switch to the detected tracking")
+  M:OnDetected(19883); now = 313; M:Refresh(Nock.state); now = 314; M:Refresh(Nock.state)
+  ok(#calls == 1, "the same answer again for the same target: no second switch")
+  -- the press without the detector: switches now, combat or not
+  calls = {}
+  list[3].active, list[1].active = false, true
+  M:MINIMAP_UPDATE_TRACKING(); detected = 19883; now = 320; M:Refresh(Nock.state)
+  Nock.state.target.friendly = true
+  M:PressSwitch()
+  ok(#calls == 0, "press on a friendly target: nothing")
+  Nock.state.target.friendly = false
+  M.Reads.inCombat = function() return true end
+  M:PressSwitch()
+  ok(#calls == 1 and calls[1] == 3, "press on a hostile target, in combat too: switches")
+  ok(type(M:Diag()) == "string", "diag text")
+  Nock.db.profile.trackingAutoSwitch = nil
+  M.Reads.detected = nil
+  now = 100
+end
+
 print(("forever_tracking: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -97,6 +97,9 @@ Forever\RangeCues.lua
 Forever\MeleeSounds.lua
 Forever\AspectRing.lua
 Forever\Tracking.lua
+Forever\AppelEnv.lua
+Forever\TrackNames.lua
+Forever\TrackDetect.lua
 Forever\TrackingWheel.lua
 Forever\EotbPulse.lua
 Forever\AmmoSwitch.lua

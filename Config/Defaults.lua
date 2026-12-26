@@ -1294,6 +1294,9 @@ Nock.Defaults = {
 
   -- Per-character runtime memos (survive /reload mid-cycle).
   char = {
+    -- Forever/TrackDetect.lua: learned creature-type words, models and the
+    -- whisper name join (Appel's db.track_* keys).
+    trackDetect = {},
     -- Forever ammo switching (Forever/AmmoSwitch.lua): the picks, and every
     -- projectile seen in the bags (item id -> subclass) for the pickers.
     ammoBossId = false,
@@ -1452,6 +1455,10 @@ if Nock.Flavor and Nock.Flavor.forever then
   -- The auto-switch (Forever/Tracking.lua AutoSwitch): off until asked for,
   -- it casts on the user's behalf.
   p.trackingAutoSwitch   = false
+  -- Forever/TrackDetect.lua (copied from AppelSwingsForever): hidden types
+  -- inside instances by silent checks, and by asking through chat.
+  p.trackingDetectHidden = true
+  p.trackingAskChat      = true
   -- The pet buffs bar (UI/Frame_PetBuffs.lua): on, in place of the buff
   -- row's pet line; position false = stacked on the buff row, centred.
   p.petBuffBar           = true

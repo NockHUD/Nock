@@ -33,6 +33,12 @@ the people and projects whose ideas, techniques and components it builds on.
     press lag, the weave macro's off-and-on / doubted switch-off, loss of
     control counting as moving, Rapid Fire's wind-up shift and the client's
     Auto Shot check (`SwingWindup.lua`, `SwingAutoShot.lua`, `SwingBouk.lua`).
+  - `Forever/TrackDetect.lua` and `Forever/TrackNames.lua` (version 1.15.1):
+    target tracking's detection, copied from `AutoTrack.lua` and
+    `TrackNames.lua` — the creature type from the Beast-only spell and
+    type-only item range checks, the Demon and Giant model and name lists,
+    the hover read, the whisper-to-yourself and `/point` asks with their
+    chat filters and encounter lockdown, and the press that switches.
 
   AppelSwingsForever's own licence applies to its code.
 

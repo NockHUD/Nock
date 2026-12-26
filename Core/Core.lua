@@ -659,6 +659,12 @@ function Nock:HandleSlashCommand(input)
     local CF = self:GetModule("CameraFlip", true)
     local rest = input:match("^camera%s+(.*)$") or ""
     if CF and CF.Command then CF:Command(rest) else self:Print("The camera flip is only available on WoW Forever.") end
+  elseif input == "track" then
+    self:TrackBinding()
+  elseif input == "trackdiag" then
+    local T = self:GetModule("Tracking", true)
+    if T and T.Diag and self.UI and self.UI.ShowCopyBox then self.UI.ShowCopyBox(T:Diag())
+    else self:Print("Tracking is only available on WoW Forever.") end
   elseif input == "meleesound" then
     local MSM = self:GetModule("MeleeSounds", true)
     if MSM and MSM.Command then MSM:Command() else self:Print("Melee sounds are only available on WoW Forever.") end
