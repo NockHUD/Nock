@@ -83,6 +83,20 @@ local sp = view.slots[1].pts and view.slots[1].pts.LEFT
 ok(sp and sp[1] == 8, "first slot 4 px inside the box, got " .. tostring(sp and sp[1]))
 ok(two and one and two > one and one > 30, "fly-out width follows the slot count: " .. tostring(one) .. " < " .. tostring(two))
 
+-- No other ammo to offer: the fly-out never opens (the header's "empty"
+-- attribute, read by the secure open snippets) and an open one closes.
+view.flyout.shown = true
+Nock.state.ammoSwitch = { slots = {} }
+view:Rebuild()
+ok(view.header.attrs.empty == true and view.flyout.shown == false, "no other ammo: marked empty and closed")
+Nock.state.ammoSwitch = { slots = { { id = 1 } } }
+view:Rebuild()
+ok(view.header.attrs.empty == nil, "ammo to offer again: not empty")
+local src = io.open("UI/Frame_AmmoBar.lua"):read("*a")
+local enter = src:match("local ENTER = %[%[(.-)%]%]")
+local click = src:match("local MAIN_CLICK = %[%[(.-)%]%]")
+ok(enter and enter:find('GetAttribute%("empty"%)') and click and click:find('GetAttribute%("empty"%)'), "both open snippets check empty")
+
 -- A pick out of combat closes the fly-out 2 s later; in combat the secure
 -- snippet already closed it, so no timer.
 local slot = view.slots[1]

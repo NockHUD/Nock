@@ -1,5 +1,5 @@
 -- Forever/AmmoSwitch.lua
--- Ammo switching (WoW Forever): boss ammo loaded before a boss pull and everyday ammo after it, plus the reads behind the ammo pop-out.
+-- Ammo switching (WoW Forever): boss ammo loaded before a boss pull and everyday ammo after it, plus the reads behind the ammo pop-out. Idea by Adrym (Adam) and FunDinosaur.
 
 local Nock = LibStub("AceAddon-3.0"):GetAddon("Nock")
 

@@ -47,6 +47,10 @@ the people and projects whose ideas, techniques and components it builds on.
   transform is exited by dismissing the charmed creature (`PetDismiss`) rather
   than by cancelling the aura, which is what makes Nock's Steam Tonk guard work
   in combat. No code was taken; the mechanism is the contribution.
+- **Adrym (Adam)** and **FunDinosaur** — the idea for the Forever ammo switcher: a pop-out to
+  swap ammo in and out of combat, and boss ammo loaded for boss fights so the
+  expensive ammo is saved for them (`Forever/AmmoSwitch.lua`,
+  `UI/Frame_AmmoBar.lua`).
 - Everyone named in `CHANGELOG.md` for bug reports, testing and suggestions.
 
 ## Third-party components (their own licences apply)

@@ -38,7 +38,8 @@ end
 -- After a pick the fly-out stays shut (the "suppress" attribute) until the
 -- mouse has left the bar, or moving over the slots would reopen it.
 local ENTER = [[
-  if owner:GetAttribute("mode") == "hover" and not owner:GetAttribute("suppress") then
+  if owner:GetAttribute("mode") == "hover" and not owner:GetAttribute("suppress")
+    and not owner:GetAttribute("empty") then
     owner:GetFrameRef("flyout"):Show()
   end
 ]]
@@ -49,7 +50,7 @@ local LEAVE = [[
   end
 ]]
 local MAIN_CLICK = [[
-  if owner:GetAttribute("mode") == "click" then
+  if owner:GetAttribute("mode") == "click" and not owner:GetAttribute("empty") then
     local f = owner:GetFrameRef("flyout")
     if f:IsShown() then f:Hide() else f:Show() end
   end
@@ -302,6 +303,9 @@ function View:Rebuild()
   -- edge: no gap the mouse could fall through on the way over.
   local size, lead = self._size or 32, self._lead or (2 * BOX_PAD)
   local n = math.min(#slots, MAX_SLOTS)
+  -- Nothing else to offer: the open snippets read "empty" and stay shut.
+  self.header:SetAttribute("empty", n == 0 or nil)
+  if n == 0 then self.flyout:Hide() end
   self.flyout:SetSize(lead + n * size + math.max(0, n - 1) * BOX_PAD + BOX_PAD, size + 2 * BOX_PAD)
   for i, b in ipairs(self.slots) do
     local s = slots[i]
