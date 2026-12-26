@@ -1346,6 +1346,10 @@ Nock.Defaults = {
     -- then { seenVersion = "x.y.z" }. Account-wide so a second hunter doesn't
     -- get the wizard again. Clear it to replay the first-run experience.
     onboarding = false,
+    -- The "What's new" popup (Modules/WhatsNew.lua): false until the first
+    -- check, then { seenVersion = "x.y.z", enabled = true }. Seen is written
+    -- when the popup is closed. Account-wide like the wizard's latch.
+    whatsNew = false,
     -- Your own sounds (Forever/CustomSounds.lua): { { name, source }, ... },
     -- registered into LSM as "Custom: <name>". Account-wide on purpose: the
     -- files live on this machine, so a profile export never carries them.

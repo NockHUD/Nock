@@ -193,6 +193,20 @@ function Settings:BuildSidebar()
   local ver = text(side, "mono", Skin.SIZES.mono, "ink3")
   ver:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 1, -2)
   ver:SetText("v" .. (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("Nock", "Version") or ""))
+  -- The version doubles as the way back to the release notes (Modules/WhatsNew.lua).
+  local news = CreateFrame("Button", nil, side)
+  news:SetPoint("LEFT", ver, "RIGHT", 6, 0)
+  news:SetHeight(16)
+  local newsText = text(news, "mono", Skin.SIZES.mono, "accent")
+  newsText:SetPoint("LEFT", news, "LEFT", 0, 0)
+  newsText:SetText("What's new")
+  news:SetWidth((newsText:GetStringWidth() or 60) + 2)
+  news:SetScript("OnEnter", function() Skin.Text(newsText, "ink") end)
+  news:SetScript("OnLeave", function() Skin.Text(newsText, "accent") end)
+  news:SetScript("OnClick", function()
+    local WN = Nock:GetModule("WhatsNew", true)
+    if WN and WN.Command then WN:Command() end
+  end)
 
   -- Search field (behaviour in Task 16; the box is part of the shell gate).
   local search = CreateFrame("Frame", nil, side)

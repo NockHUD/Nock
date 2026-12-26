@@ -10,6 +10,7 @@
 embeds.xml
 
 Core\Core.lua
+Core\WhatsNew.lua
 Core\Constants.lua
 Core\Flavor.lua
 Core\Bindings.lua
@@ -97,6 +98,7 @@ Modules\Mailbox.lua
 Modules\QoL.lua
 Modules\SetupCheck.lua
 Modules\Onboarding.lua
+Modules\WhatsNew.lua
 Modules\OnboardingPagesTBC.lua
 Modules\WeaveBind.lua
 Modules\BindCheck.lua
@@ -155,3 +157,4 @@ UI\Frame_PracticeWeaveLog.lua
 UI\Frame_PracticeCombatLog.lua
 UI\Frame_PracticeTimeline.lua
 UI\Frame_Onboarding.lua
+UI\Frame_WhatsNew.lua

@@ -3178,6 +3178,23 @@ local function buildOptionsTable()
             order = 1,
             fontSize = "medium",
           },
+          whatsNewHeader = { type = "header", name = "After an update", desc = "What Nock shows the first time you log in on a new version.", order = 5 },
+          whatsNewEnabled = {
+            type = "toggle",
+            name = "What's new after an update",
+            desc = "The first time you log in on a new Nock version, a window lists what was added and changed for your client since the version you had. It shows once; /nock news opens it again any time.",
+            order = 6,
+            width = "full",
+            get = function()
+              local r = Nock.db.global.whatsNew
+              return not (type(r) == "table" and r.enabled == false)
+            end,
+            set = function(_, v)
+              local g = Nock.db.global
+              if type(g.whatsNew) ~= "table" then g.whatsNew = {} end
+              g.whatsNew.enabled = v and true or false
+            end,
+          },
           vendorHeader = { type = "header", name = "At a vendor", desc = "All three run the moment a merchant window opens.", order = 10 },
           qolAutoRepair = {
             type = "toggle",

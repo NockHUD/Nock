@@ -11,6 +11,7 @@
 embeds.xml
 
 Core\Core.lua
+Core\WhatsNew.lua
 Core\Constants.lua
 Core\Flavor.lua
 Core\Bindings.lua
@@ -107,6 +108,7 @@ Modules\ProfileShare.lua
 Modules\QoL.lua
 Modules\AggroWarning.lua
 Modules\Onboarding.lua
+Modules\WhatsNew.lua
 Forever\OnboardingPages.lua
 
 UI\ReactRangeLadder.lua
@@ -127,3 +129,4 @@ UI\Frame_TrackingWheel.lua
 UI\Frame_EotbPulse.lua
 UI\Frame_AmmoBar.lua
 UI\Frame_Onboarding.lua
+UI\Frame_WhatsNew.lua
