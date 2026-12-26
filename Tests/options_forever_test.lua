@@ -34,7 +34,7 @@ F.Apply(opts)
 local top = {}
 for k, v in pairs(opts.args) do if type(v) == "table" and v.type == "group" then top[#top + 1] = k end end
 table.sort(top)
-ok(table.concat(top, ",") == "alerts,general,hud,profiles,utilities", "alerts/general/hud/profiles/utilities remain, got " .. table.concat(top, ","))
+ok(table.concat(top, ",") == "alerts,ammo,general,hud,profiles,utilities", "alerts/ammo/general/hud/profiles/utilities remain, got " .. table.concat(top, ","))
 -- Utilities keeps only Quality of life (Modules/QoL.lua runs on Forever).
 ok(nodeAt(opts, "utilities.qol") ~= nil and nodeAt(opts, "utilities.qol.qolFog") ~= nil, "utilities: the Quality of life page with the camera card")
 -- The Error messages card: both rows kept, shown on Forever, hidden on TBC.

@@ -659,6 +659,9 @@ function Nock:HandleSlashCommand(input)
     local CF = self:GetModule("CameraFlip", true)
     local rest = input:match("^camera%s+(.*)$") or ""
     if CF and CF.Command then CF:Command(rest) else self:Print("The camera flip is only available on WoW Forever.") end
+  elseif input == "ammo" then
+    local AM = self:GetModule("AmmoSwitch", true)
+    if AM and AM.Command then AM:Command() else self:Print("Ammo switching is only available on WoW Forever.") end
   elseif input == "pulse" or input:match("^pulse%s") then
     local EP = self:GetModule("EotbPulse", true)
     local rest = input:match("^pulse%s+(.*)$") or ""

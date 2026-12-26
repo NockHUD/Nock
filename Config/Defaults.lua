@@ -1294,6 +1294,11 @@ Nock.Defaults = {
 
   -- Per-character runtime memos (survive /reload mid-cycle).
   char = {
+    -- Forever ammo switching (Forever/AmmoSwitch.lua): the picks, and every
+    -- projectile seen in the bags (item id -> subclass) for the pickers.
+    ammoBossId = false,
+    ammoEverydayId = false,
+    ammoSeen = {},
     -- Forever Auto Shot wind-up: the switch-on reads (server share of the
     -- reload, Forever/SwingTimer THE BAND) per ranged weapon item id, so a
     -- login starts on the weapon's own share. (foreverWindupReads was the
@@ -1454,6 +1459,19 @@ if Nock.Flavor and Nock.Flavor.forever then
   p.eotbPulsePeriod      = 5.6
   p.eotbPulseOutOfCombat = false   -- also count the beat out of combat (opt-in)
   p.eotbPulseResetOnPull = false   -- restart the beat at the pull (the WeakAura's model)
+  -- Ammo switching (Forever/AmmoSwitch.lua, UI/Frame_AmmoBar.lua): opt-in.
+  -- The boss / everyday ammo picks are per character (db.char).
+  p.ammoBar           = false
+  p.ammoBarOpen       = "hover"   -- "hover" | "click"
+  p.ammoBarIconSize   = 32
+  p.ammoBarPosition   = false
+  p.ammoBoss          = false
+  p.ammoBossCountdown = true
+  p.ammoBossDungeon   = false
+  p.ammoBackAfter     = true
+  p.ammoLowWarn       = true
+  p.ammoLowCount      = 500
+  p.ammoLowBoss       = true
 end
 
 function Nock:GetDefaultPosition()

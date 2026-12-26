@@ -8,7 +8,7 @@ local F = {}
 Nock.OptionsForever = F
 
 -- Top-level families that survive. Everything else at the root goes.
-F.FAMILIES = { general = true, hud = true, profiles = true, alerts = true, quickstarts = true, utilities = true }
+F.FAMILIES = { general = true, hud = true, profiles = true, alerts = true, quickstarts = true, utilities = true, ammo = true }
 -- Families that keep only the listed pages (every other group inside goes):
 -- Utilities is the TBC toolbox (practice, mailbox, weave binds, ...); only
 -- the Quality of life page has a feed on Forever (Modules/QoL.lua), plus the
@@ -883,6 +883,92 @@ function F.FlattenProfiles(root)
   p.args = args
 end
 
+-- Ammo (Forever/AmmoSwitch.lua, UI/Frame_AmmoBar.lua): its own sidebar item
+-- between Alerts and Utilities. One page, three cards. The boss / everyday
+-- picks are per character (db.char): an alt's ammo isn't yours.
+function F.AmmoPage()
+  local function p() return Nock.db.profile end
+  local function c() return Nock.db.char end
+  local function visuals() Nock:SendMessage("NOCK_VISUALS_CHANGED") end
+  local function settings() Nock:SendMessage("NOCK_AMMO_SETTINGS") end
+  local function toggle(key, name, order, desc, after)
+    return {
+      type = "toggle", name = name, order = order, desc = desc,
+      get = function() return p()[key] == true end,
+      set = function(_, v) p()[key] = v and true or false; (after or settings)() end,
+    }
+  end
+  local function itemName(id)
+    local f = C_Item and C_Item.GetItemNameByID or _G.GetItemInfo
+    local ok, n = pcall(f, id)
+    n = ok and Nock.Flavor.Plain(n) or nil
+    return type(n) == "string" and n or ("Item " .. id)
+  end
+  local function seenValues()
+    local v = { [""] = "None" }
+    for id in pairs(c().ammoSeen or {}) do v[tostring(id)] = itemName(id) end
+    return v
+  end
+  local function pick(key, name, order, desc)
+    return {
+      type = "select", name = name, order = order, desc = desc, values = seenValues,
+      get = function() local id = c()[key]; return id and tostring(id) or "" end,
+      set = function(_, v) c()[key] = tonumber(v) or false; settings(); visuals() end,
+    }
+  end
+  local function bossOff() return p().ammoBoss ~= true end
+  local boss = {
+    ammoBoss = toggle("ammoBoss", "Load boss ammo on a pull", 1,
+      "Out of combat, before a boss fight: loads the boss ammo when a pull countdown runs or a raid boss is targeted."),
+    ammoBossId = pick("ammoBossId", "Boss ammo", 2, "The ammo for boss fights. Lists every ammo Nock has seen in your bags."),
+    ammoEverydayId = pick("ammoEverydayId", "Everyday ammo", 3, "The ammo for everything else, loaded again after a boss fight."),
+    ammoBossCountdown = toggle("ammoBossCountdown", "Pull countdown counts", 4,
+      "A pull countdown loads the boss ammo too, also in a dungeon or on trash."),
+    ammoBossDungeon = toggle("ammoBossDungeon", "Dungeon bosses too", 5,
+      "Also load the boss ammo on a dungeon boss target, not only in raids."),
+    ammoBackAfter = toggle("ammoBackAfter", "Back to everyday after", 6,
+      "When the fight ends, load the everyday ammo again. Ammo you picked yourself is left alone."),
+  }
+  for k, n in pairs(boss) do if k ~= "ammoBoss" then n.disabled = bossOff end end
+  return {
+    type = "group", name = "Ammo", order = 4,
+    desc = "The ammo pop-out on the HUD and boss ammo for boss fights.",
+    args = {
+      grpBar = { type = "group", name = "Ammo bar", inline = true, order = 1, args = {
+        ammoBar = toggle("ammoBar", "Ammo bar", 1,
+          "The loaded ammo and its count; the other ammo in your bags pops out next to it. Click one to load it, in or out of combat.", visuals),
+        ammoBarOpen = {
+          type = "select", name = "Opens", order = 2,
+          desc = "When the other ammo pops out.",
+          values = { hover = "On mouse-over", click = "On click" }, sorting = { "hover", "click" },
+          get = function() return p().ammoBarOpen == "click" and "click" or "hover" end,
+          set = function(_, v) p().ammoBarOpen = v; visuals() end,
+        },
+        ammoBarIconSize = {
+          type = "range", name = "Icon size", order = 3, min = 20, max = 48, step = 1,
+          desc = "How large the ammo icons draw.",
+          get = function() return tonumber(p().ammoBarIconSize) or 32 end,
+          set = function(_, v) p().ammoBarIconSize = v; visuals() end,
+        },
+      } },
+      grpBoss = { type = "group", name = "Boss ammo", inline = true, order = 2, args = boss },
+      grpCount = { type = "group", name = "Ammo count", inline = true, order = 3, args = {
+        ammoLowWarn = toggle("ammoLowWarn", "Low ammo warning", 1,
+          "The ammo bar's edge turns red when the loaded ammo runs low.", settings),
+        ammoLowCount = {
+          type = "range", name = "Warn below", order = 2, min = 50, max = 2000, step = 50,
+          desc = "The count the warning starts at.",
+          disabled = function() return p().ammoLowWarn ~= true end,
+          get = function() return tonumber(p().ammoLowCount) or 500 end,
+          set = function(_, v) p().ammoLowCount = v; settings() end,
+        },
+        ammoLowBoss = toggle("ammoLowBoss", "Warn for boss ammo too", 3,
+          "Also warn when the boss ammo runs low.", settings),
+      } },
+    },
+  }
+end
+
 function F.Apply(root)
   if type(root) ~= "table" or type(root.args) ~= "table" then return end
   local alerts = root.args.alerts
@@ -927,6 +1013,7 @@ function F.Apply(root)
   end
   for _, path in ipairs(F.DROP) do dropPath(root, path) end
   F.FlattenProfiles(root)
+  if not root.args.ammo then root.args.ammo = F.AmmoPage() end
   for path, order in pairs(F.REORDER) do
     local n = nodeAt(root, path)
     if n then n.order = order end

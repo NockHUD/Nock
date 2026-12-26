@@ -98,6 +98,7 @@ Forever\AspectRing.lua
 Forever\Tracking.lua
 Forever\TrackingWheel.lua
 Forever\EotbPulse.lua
+Forever\AmmoSwitch.lua
 Modules\ProfileShare.lua
 Modules\QoL.lua
 Modules\AggroWarning.lua
@@ -120,4 +121,5 @@ UI\Frame_ConsumeBanner.lua
 UI\Frame_AspectRing.lua
 UI\Frame_TrackingWheel.lua
 UI\Frame_EotbPulse.lua
+UI\Frame_AmmoBar.lua
 UI\Frame_Onboarding.lua
